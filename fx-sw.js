@@ -1,17 +1,21 @@
 // 為替ダッシュボードの Service Worker
-// ・画面（HTML・マニフェスト・アイコン・Chart.js）: キャッシュを先に返し、裏で最新版に更新
+// ・画面（HTML・マニフェスト・アイコン・Chart.js とプラグイン）: キャッシュを先に返し、裏で最新版に更新
 // ・レートとニュースの API: ネット優先。つながらなければ前回取得したデータを返す
-const VERSION = 'v4';
+const VERSION = 'v5';
 const SHELL_CACHE = `fx-shell-${VERSION}`;
 const DATA_CACHE = 'fx-data-v2'; // 画面の更新で前回のデータが消えないよう、データ側は据え置き
-const CHART_JS = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js';
+const LIBS = [
+  'https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js',
+  'https://cdn.jsdelivr.net/npm/hammerjs@2.0.8/hammer.min.js',
+  'https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.2.0/dist/chartjs-plugin-zoom.min.js',
+];
 const SHELL = [
   './fx-dashboard.html',
   './fx-dashboard.webmanifest',
   './fx-icons/icon-192.png',
   './fx-icons/icon-512.png',
   './fx-icons/apple-touch-icon.png',
-  CHART_JS,
+  ...LIBS,
 ];
 const DATA_HOSTS = ['api.frankfurter.dev', 'api.rss2json.com'];
 
@@ -37,7 +41,7 @@ self.addEventListener('fetch', e => {
 
   if (DATA_HOSTS.includes(url.hostname)) {
     e.respondWith(networkFirst(req));
-  } else if (req.mode === 'navigate' || url.origin === location.origin || req.url === CHART_JS) {
+  } else if (req.mode === 'navigate' || url.origin === location.origin || LIBS.includes(req.url)) {
     e.respondWith(staleWhileRevalidate(req));
   }
 });

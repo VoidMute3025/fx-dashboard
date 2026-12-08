@@ -22,16 +22,18 @@
   })();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/hammerjs@2.0.8/hammer.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.2.0/dist/chartjs-plugin-zoom.min.js"></script>
 <style>
   :root {
     color-scheme: light;
     --bg: #f5f6f8; --card: #fff; --text: #1d2330; --muted: #6b7280;
     --line: #e5e7eb; --accent: #2563eb; --up: #16a34a; --down: #dc2626; --warn: #b45309;
-    --ma1: #f59e0b; --ma2: #a855f7;
+    --ma1: #f59e0b; --ma2: #a855f7; --bb: #0891b2; --rsi: #db2777;
   }
   :root[data-theme="dark"] {
     color-scheme: dark;
-    --bg: #0f1218; --card: #181c24; --text: #e6e8ec; --muted: #9aa3b2; --line: #2a303b; --accent: #60a5fa; --up: #4ade80; --down: #f87171; --warn: #fbbf24; --ma1: #fbbf24; --ma2: #c084fc;
+    --bg: #0f1218; --card: #181c24; --text: #e6e8ec; --muted: #9aa3b2; --line: #2a303b; --accent: #60a5fa; --up: #4ade80; --down: #f87171; --warn: #fbbf24; --ma1: #fbbf24; --ma2: #c084fc; --bb: #22d3ee; --rsi: #f472b6;
   }
   * { box-sizing: border-box; }
   body { margin: 0; font-family: system-ui, "Segoe UI", "Hiragino Sans", "Yu Gothic UI", sans-serif; background: var(--bg); color: var(--text); }
@@ -61,6 +63,31 @@
   .compare-picks { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-bottom: 10px; }
   .compare-picks .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
   .chart-wrap { position: relative; height: 360px; }
+  .chart-wrap.tall { height: 470px; }
+  .chart-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: -4px 0 10px; font-size: 12px; color: var(--muted); }
+  .chart-tools .spacer { flex: 1; }
+  button.btn:disabled { opacity: .45; cursor: default; }
+  .drag-handle { margin-right: auto; color: var(--muted); cursor: grab; touch-action: none; user-select: none; padding: 2px 6px; font-size: 13px; border-radius: 4px; }
+  .drag-handle:hover { color: var(--text); background: var(--line); }
+  .rate.watch.dragging { opacity: .5; border-style: dashed; border-color: var(--accent); }
+  body.dragging-watch { cursor: grabbing; user-select: none; }
+  .alert-val { display: inline-flex; align-items: center; gap: 6px; }
+  .alert-history { margin-top: 14px; }
+  .alert-history h3 { font-size: 14px; margin: 0 0 6px; display: flex; align-items: center; gap: 8px; }
+  .alert-history ul { list-style: none; margin: 0; padding: 0; font-size: 13px; max-height: 220px; overflow-y: auto; }
+  .alert-history li { padding: 5px 0; border-bottom: 1px solid var(--line); display: flex; gap: 10px; }
+  .alert-history time { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .news-tools { display: grid; gap: 8px; margin-bottom: 8px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+  .chip { font: inherit; font-size: 12px; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--muted); cursor: pointer; }
+  .chip:hover { border-color: var(--accent); }
+  .chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .news-kw { display: flex; flex-wrap: wrap; gap: 6px; }
+  .news-kw input { font: inherit; font-size: 13px; padding: 5px 8px; flex: 1 1 140px; min-width: 0; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); }
+  ul.news li.read a { color: var(--muted); font-weight: normal; }
+  ul.news li.read { opacity: .65; }
+  .data-mgmt { grid-column: 1 / -1; }
+  .data-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; }
   .stats { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 10px; font-size: 13px; color: var(--muted); }
   .stats b { color: var(--text); font-variant-numeric: tabular-nums; }
   .stats b.up { color: var(--up); } .stats b.down { color: var(--down); }
@@ -163,8 +190,11 @@
     .watch-add .btn { min-height: 36px; }
 
     .alert-add { display: grid; grid-template-columns: auto minmax(0, 1fr); }
-    .alert-add #alert-pair, .alert-add #alert-op, .alert-add .btn, .alert-add .err { grid-column: 1 / -1; }
+    .alert-add #alert-type, .alert-add #alert-pair, .alert-add #alert-op, .alert-add #alert-dir, .alert-add .btn, .alert-add .err { grid-column: 1 / -1; }
     .alert-add input { width: 100%; }
+    .alert-val { display: flex; }
+    .drag-handle { font-size: 16px; padding: 4px 10px; }
+    .chart-wrap.tall { height: 360px; }
     .alert-add .btn { min-height: 36px; }
     /* アラート一覧は 1 件ずつのカードに */
     table.alert-list, .alert-list tbody, .alert-list tr, .alert-list td { display: block; }
@@ -243,18 +273,34 @@
   <section class="alerts" data-sec="alerts">
     <h2><button class="sec-toggle">レートアラート</button><span class="spacer"></span><button class="btn" id="alert-perm" hidden>通知を許可</button></h2>
     <div class="alert-add">
+      <select id="alert-type" aria-label="アラートの種類">
+        <option value="price">レート指定</option>
+        <option value="pct">前日比</option>
+      </select>
       <select id="alert-pair" aria-label="アラートの通貨ペア"></select>
-      <span>が</span>
-      <input type="text" id="alert-target" inputmode="decimal" aria-label="目標レート" autocomplete="off">
+      <span id="alert-ga">が</span>
+      <span class="alert-val">
+        <input type="text" id="alert-target" inputmode="decimal" aria-label="目標レート" autocomplete="off">
+        <span id="alert-unit" hidden>%</span>
+      </span>
       <select id="alert-op" aria-label="条件">
         <option value=">=">以上になったら</option>
         <option value="<=">以下になったら</option>
+      </select>
+      <select id="alert-dir" aria-label="変動の向き" hidden>
+        <option value="both">以上動いたら（上下とも）</option>
+        <option value="up">以上上昇したら</option>
+        <option value="down">以上下落したら</option>
       </select>
       <button class="btn" id="alert-add">追加</button>
       <span class="err" id="alert-msg"></span>
     </div>
     <div class="alert-wrap" id="alert-list"></div>
-    <div class="conv-note">判定はレート取得時（初回・自動更新・手動更新）に、ECB 参照レート（営業日ごとに1回更新）で行います。ページを開いている間だけ判定されます。</div>
+    <div class="conv-note">判定はレート取得時（初回・自動更新・手動更新）に、ECB 参照レート（営業日ごとに1回更新）で行います。ページを開いている間だけ判定されます。前日比アラートは基準日ごとに1回知らせ、その後も監視を続けます。</div>
+    <div class="alert-history">
+      <h3>発動履歴<span class="spacer"></span><button class="btn" id="history-clear">履歴を消去</button></h3>
+      <ul id="alert-history"></ul>
+    </div>
   </section>
 
   <section data-sec="chart">
@@ -267,31 +313,52 @@
       <select id="pair"></select>
       <span class="seg" id="periods"></span>
       <label class="toggle" id="ma-wrap"><input type="checkbox" id="ma"> 移動平均（25日・75日）</label>
+      <label class="toggle" id="bb-wrap"><input type="checkbox" id="bb"> ボリンジャーバンド（20日・±2σ）</label>
+      <label class="toggle" id="rsi-wrap"><input type="checkbox" id="rsi"> RSI（14日）</label>
     </div>
     <div class="compare-picks" id="compare-picks" hidden></div>
-    <div class="chart-wrap"><canvas id="chart"></canvas></div>
+    <div class="chart-tools">
+      <span><span class="lg">Ctrl＋ホイールで拡大・ドラッグで移動</span><span class="sm">2本指で拡大・ドラッグで移動</span></span>
+      <span class="spacer"></span>
+      <button class="btn" id="zoom-reset" disabled>拡大リセット</button>
+      <button class="btn" id="csv">CSV 保存</button>
+    </div>
+    <div class="chart-wrap" id="chart-wrap"><canvas id="chart"></canvas></div>
     <div class="stats" id="stats"></div>
   </section>
 
   <section data-sec="news">
     <h2><button class="sec-toggle">為替ニュース</button><span class="stamp" id="news-stamp"></span><span class="spacer"></span>
-      <select id="news-q">
-        <option value="為替">為替全般</option>
-        <option value="ドル円">ドル円</option>
-        <option value="ユーロ円">ユーロ円</option>
-        <option value="円安 OR 円高">円安・円高</option>
-        <option value="日銀 為替">日銀・介入</option>
-      </select>
+      <select id="news-q" aria-label="検索キーワード"></select>
       <button class="btn" id="reload-news">更新</button>
     </h2>
+    <div class="news-tools">
+      <div class="chips" id="news-cur" role="group" aria-label="通貨で絞り込む"></div>
+      <div class="news-kw">
+        <input type="text" id="news-kw" maxlength="40" placeholder="キーワード（例: FOMC）" aria-label="保存するキーワード" autocomplete="off">
+        <button class="btn" id="news-kw-add">保存して表示</button>
+        <button class="btn" id="news-kw-del" hidden>このキーワードを削除</button>
+      </div>
+    </div>
     <div class="notice" id="news-notice" hidden></div>
     <ul class="news" id="news"><li class="msg">ニュースを取得中…</li></ul>
+  </section>
+
+  <section class="data-mgmt" data-sec="data">
+    <h2><button class="sec-toggle">データ管理</button></h2>
+    <div class="data-row">
+      <button class="btn" id="export-settings">設定を書き出す（JSON）</button>
+      <button class="btn" id="import-settings">設定を読み込む</button>
+      <input type="file" id="import-file" accept="application/json,.json" hidden>
+      <span id="data-msg"></span>
+    </div>
+    <div class="conv-note">ウォッチリスト・アラート・発動履歴・テーマ・表示設定・保存したキーワード・既読記事を1つの JSON ファイルにします。ニュースのキャッシュは含みません。読み込むと今の設定を置き換えて、ページを再読み込みします。</div>
   </section>
 </main>
 
 <footer>
   レート: <a href="https://frankfurter.dev/" target="_blank" rel="noopener">Frankfurter API</a>（欧州中央銀行 ECB の参照レート。営業日ごとに1回更新、リアルタイムではありません）。
-  移動平均は営業日ベースで計算しています。
+  移動平均・ボリンジャーバンド・RSI は営業日ベースで計算しています。
   ニュース: Bing ニュース RSS。取得できないときは Google ニュース、Yahoo!ニュース（経済）の RSS の順に切り替え（いずれも<a href="https://rss2json.com/" target="_blank" rel="noopener">rss2json</a> 経由で取得）。掲載日時は配信元の RSS に基づく目安です。各記事の著作権は配信元に帰属します。
 </footer>
 
@@ -343,11 +410,18 @@ const digitsFor = v => v < 10 ? 4 : 2;
 const state = {
   pair: 'USD/JPY',
   watch: store.get('watch', ['EUR/USD', 'GBP/USD', 'AUD/USD']),
-  // { id, pair, op: '>=' | '<=', target, status: 'waiting' | 'hit', hitDate, hitRate }
+  // レート指定: { id, pair, op: '>=' | '<=', target, status: 'waiting' | 'hit', hitDate, hitRate }
+  // 前日比:     { id, type: 'pct', pair, dir: 'up' | 'down' | 'both', pct, lastHit, hitRate, hitChg }
   alerts: store.get('alerts', []),
+  history: store.get('alertHistory', []), // { at, text }（新しい順）
   days: 91,
   mode: 'single',
   ma: store.get('ma', true),
+  bb: store.get('bb', false),
+  rsi: store.get('rsi', false),
+  newsSaved: store.get('newsSaved', []),
+  newsCur: store.get('newsCur', 'all'),
+  newsRead: store.get('newsRead', []),
   compare: store.get('compare', ['USD', 'EUR', 'GBP']),
   auto: store.get('auto', true),
   last: { rates: 0, news: 0 },
@@ -450,9 +524,11 @@ function syncUI() {
   document.querySelectorAll('#modes .btn').forEach(b => b.classList.toggle('active', b.dataset.mode === state.mode));
   const single = state.mode === 'single';
   $('pair').hidden = !single;
-  $('ma-wrap').hidden = !single;
+  $('ma-wrap').hidden = $('bb-wrap').hidden = $('rsi-wrap').hidden = !single;
   $('compare-picks').hidden = single;
   $('ma').checked = state.ma;
+  $('bb').checked = state.bb;
+  $('rsi').checked = state.rsi;
   document.querySelectorAll('#compare-picks input').forEach(i => i.checked = state.compare.includes(i.value));
 }
 
@@ -469,25 +545,122 @@ function sma(vals, span) {
   return out;
 }
 
-function drawChart(labels, datasets, { yFmt, tooltipLabel, legend }) {
+// ボリンジャーバンド（中心 = span 日の単純移動平均、上下 = 中心 ± k × 標準偏差）
+function bollinger(vals, span = 20, k = 2) {
+  const mid = sma(vals, span);
+  const upper = mid.map(() => null), lower = mid.map(() => null);
+  mid.forEach((m, i) => {
+    if (m == null) return;
+    let s = 0;
+    for (let j = i - span + 1; j <= i; j++) s += (vals[j] - m) ** 2;
+    const sd = Math.sqrt(s / span);
+    upper[i] = m + k * sd; lower[i] = m - k * sd;
+  });
+  return { mid, upper, lower };
+}
+
+// RSI（ワイルダーの平滑化）
+function rsi(vals, span = 14) {
+  const out = vals.map(() => null);
+  let gain = 0, loss = 0;
+  const calc = () => loss === 0 ? 100 : 100 - 100 / (1 + gain / loss);
+  for (let i = 1; i < vals.length; i++) {
+    const d = vals[i] - vals[i - 1], up = Math.max(d, 0), dn = Math.max(-d, 0);
+    if (i <= span) {
+      gain += up; loss += dn;
+      if (i === span) { gain /= span; loss /= span; out[i] = calc(); }
+    } else {
+      gain = (gain * (span - 1) + up) / span; loss = (loss * (span - 1) + dn) / span;
+      out[i] = calc();
+    }
+  }
+  return out;
+}
+
+// マウス（指）を合わせた日に縦線を引く
+const crosshair = {
+  id: 'crosshair',
+  afterDatasetsDraw(c) {
+    const act = c.tooltip?.getActiveElements?.();
+    if (!act?.length) return;
+    const x = act[0].element.x, { top, bottom } = c.chartArea;
+    const g = c.ctx;
+    g.save();
+    g.beginPath(); g.moveTo(x, top); g.lineTo(x, bottom);
+    g.lineWidth = 1; g.strokeStyle = cssVar('--muted'); g.setLineDash([4, 3]);
+    g.stroke();
+    g.restore();
+  },
+};
+
+const hasZoom = !!(window.Chart && Chart.registry.plugins.get('zoom'));
+const syncZoomBtn = () => { $('zoom-reset').disabled = !(chart && hasZoom && chart.isZoomedOrPanned()); };
+
+function drawChart(labels, datasets, { yFmt, tooltipLabel, legend, withRsi = false }) {
   const muted = cssVar('--muted'), line = cssVar('--line');
   if (chart) chart.destroy();
+  $('chart-wrap').classList.toggle('tall', withRsi);
+  const x = { ticks: { color: muted, maxTicksLimit: 8, maxRotation: 0 }, grid: { display: false } };
+  const y = { ticks: { color: muted, callback: yFmt }, grid: { color: line } };
+  let scales = { x, y };
+  if (withRsi) {
+    // 価格と RSI を上下に積む（同じ x 軸なので拡大・移動も連動する）。先に定義した軸が下段になる
+    Object.assign(y, { position: 'left', stack: 'main', stackWeight: 3, offset: true });
+    scales = { x, rsi: null, y };
+    datasets.forEach(d => { d.yAxisID ??= 'y'; }); // 指定しないと先頭の rsi 軸に載ってしまう
+    scales.rsi = {
+      axis: 'y', type: 'linear', position: 'left', // id が r で始まると円形の軸と見なされるので明示する
+      stack: 'main', stackWeight: 1, offset: true, min: 0, max: 100,
+      afterBuildTicks: s => { s.ticks = [30, 50, 70].map(value => ({ value })); },
+      ticks: { color: muted, callback: v => v === 50 ? 'RSI' : v },
+      grid: { color: c => c.tick?.value === 50 ? 'transparent' : line },
+    };
+  }
+  const plugins = {
+    legend: { display: legend, labels: { color: muted, boxWidth: 12, boxHeight: 2 } },
+    tooltip: { callbacks: { label: tooltipLabel } },
+  };
+  if (hasZoom) {
+    plugins.zoom = {
+      limits: { x: { min: 'original', max: 'original', minRange: 5 } },
+      pan: { enabled: true, mode: 'x', onPanComplete: syncZoomBtn },
+      zoom: { mode: 'x', wheel: { enabled: true, modifierKey: 'ctrl' }, pinch: { enabled: true }, onZoomComplete: syncZoomBtn },
+    };
+  }
   chart = new Chart($('chart'), {
     type: 'line',
     data: { labels, datasets },
     options: {
       responsive: true, maintainAspectRatio: false, animation: { duration: 300 },
-      interaction: { mode: 'index', intersect: false },
-      plugins: {
-        legend: { display: legend, labels: { color: muted, boxWidth: 12, boxHeight: 2 } },
-        tooltip: { callbacks: { label: tooltipLabel } },
-      },
-      scales: {
-        x: { ticks: { color: muted, maxTicksLimit: 8, maxRotation: 0 }, grid: { display: false } },
-        y: { ticks: { color: muted, callback: yFmt }, grid: { color: line } },
-      },
+      interaction: { mode: 'index', intersect: false, axis: 'x' },
+      plugins, scales,
     },
+    plugins: [crosshair],
   });
+  syncZoomBtn();
+}
+
+// 表示中（拡大中ならその範囲）のデータを CSV にする
+function buildCsv() {
+  if (!chart) return null;
+  const labels = chart.data.labels, sx = chart.scales.x;
+  const from = Math.max(0, Math.ceil(sx.min)), to = Math.min(labels.length - 1, Math.floor(sx.max));
+  const ds = chart.data.datasets.filter((d, i) => chart.isDatasetVisible(i));
+  const cell = v => /[",\r\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v);
+  const rows = [['日付', ...ds.map(d => d.label)]];
+  for (let i = from; i <= to; i++) rows.push([labels[i], ...ds.map(d => d.data[i] == null ? '' : +d.data[i].toFixed(6))]);
+  const name = state.mode === 'single' ? state.pair.replace('/', '').toLowerCase() : 'compare';
+  return {
+    text: '﻿' + rows.map(r => r.map(cell).join(',')).join('\r\n'), // Excel で文字化けしないよう BOM 付き
+    name: `fx-${name}-${labels[from]}_${labels[to]}.csv`,
+  };
+}
+
+function download(text, name, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: name });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 async function loadChart() {
@@ -533,10 +706,30 @@ async function loadSingle() {
       pointRadius: 0, pointHoverRadius: 0, tension: 0.15, fill: false, spanGaps: true,
     }));
   }
+  const bb = bollinger(allVals);
+  if (state.bb) {
+    const c = cssVar('--bb');
+    const line = { borderColor: c, borderWidth: 1, pointRadius: 0, pointHoverRadius: 0, tension: 0.15, spanGaps: true };
+    datasets.push(
+      { ...line, label: 'BB +2σ', data: bb.upper.slice(from), fill: '+1', backgroundColor: c + '1a' }, // 次の -2σ との間を塗る
+      { ...line, label: 'BB −2σ', data: bb.lower.slice(from), fill: false },
+      { ...line, label: 'BB 中心（20日）', data: bb.mid.slice(from), fill: false, borderDash: [2, 3] },
+    );
+  }
+  const rsiVals = rsi(allVals);
+  if (state.rsi) {
+    datasets.push({
+      label: 'RSI（14日）', data: rsiVals.slice(from), yAxisID: 'rsi', borderColor: cssVar('--rsi'),
+      borderWidth: 1.5, pointRadius: 0, pointHoverRadius: 3, tension: 0.15, fill: false, spanGaps: true,
+    });
+  }
   drawChart(dates, datasets, {
-    legend: state.ma,
+    legend: state.ma || state.bb || state.rsi,
+    withRsi: state.rsi,
     yFmt: v => fmt(v, digits),
-    tooltipLabel: c => c.parsed.y == null ? null : `${c.dataset.label}: ${fmt(c.parsed.y, digits)} ${suffix}`,
+    tooltipLabel: c => c.parsed.y == null ? null
+      : c.dataset.yAxisID === 'rsi' ? `${c.dataset.label}: ${fmt(c.parsed.y, 1)}`
+      : `${c.dataset.label}: ${fmt(c.parsed.y, digits)} ${suffix}`,
   });
 
   const first = vals[0], last = vals.at(-1);
@@ -547,6 +740,14 @@ async function loadSingle() {
   if (state.ma) {
     const m = MA_SPANS.map(s => sma(allVals, s).at(-1));
     maInfo = MA_SPANS.map((s, i) => `<span>${s}日MA: <b>${m[i] == null ? '—' : fmt(m[i], digits)}</b></span>`).join('');
+  }
+  if (state.bb && bb.upper.at(-1) != null) {
+    maInfo += `<span>BB: <b>${fmt(bb.lower.at(-1), digits)} 〜 ${fmt(bb.upper.at(-1), digits)}</b></span>`;
+  }
+  if (state.rsi && rsiVals.at(-1) != null) {
+    const r = rsiVals.at(-1);
+    const note = r >= 70 ? '（買われすぎ圏）' : r <= 30 ? '（売られすぎ圏）' : '';
+    maInfo += `<span>RSI: <b>${fmt(r, 1)}</b>${note}</span>`;
   }
   $('stats').innerHTML = `
     <span>期間: <b>${dates[0]} 〜 ${dates.at(-1)}</b></span>
@@ -559,6 +760,7 @@ async function loadCompare() {
   const picks = CURRENCIES.filter(c => state.compare.includes(c.code));
   if (!picks.length) {
     if (chart) { chart.destroy(); chart = null; }
+    syncZoomBtn();
     $('stats').innerHTML = '<span>比較する通貨を1つ以上選んでください。</span>';
     return;
   }
@@ -635,11 +837,43 @@ function relTime(ms) {
   return new Date(ms).toLocaleDateString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
+// 通貨での絞り込み（見出しと概要にこの語が含まれる記事だけ表示）
+const CUR_WORDS = {
+  USD: /(?<![豪ダZ港湾ル])ドル|米国|米[経金雇物C]|米中|日米|FRB|FOMC|パウエル|USD/i,
+  EUR: /ユーロ|ECB|欧州|ラガルド|EUR/i,
+  GBP: /ポンド|英国|英中銀|英経済|イングランド銀|BOE|GBP/i,
+  AUD: /豪|オーストラリア|RBA|AUD/i,
+  CAD: /カナダ|加ドル|CAD/i,
+  CHF: /スイス|SNB|CHF/i,
+  CNY: /人民元|中国|元安|元高|人民銀|CNY/i,
+  KRW: /ウォン|韓国|KRW/i,
+};
+const MAX_READ = 300;
+let newsItems = [];
+
+function renderNewsCurChips() {
+  $('news-cur').innerHTML = ['all', ...Object.keys(CUR_WORDS)].map(c =>
+    `<button class="chip${state.newsCur === c ? ' active' : ''}" data-cur="${c}" aria-pressed="${state.newsCur === c}">${c === 'all' ? 'すべて' : c}</button>`).join('');
+  $('news-cur').querySelectorAll('.chip').forEach(b => b.onclick = () => {
+    state.newsCur = b.dataset.cur; store.set('newsCur', state.newsCur);
+    renderNewsCurChips(); renderNews(newsItems);
+  });
+}
+
 function renderNews(items) {
-  $('news').innerHTML = items.map(it => {
+  newsItems = items;
+  const re = CUR_WORDS[state.newsCur];
+  const shown = re ? items.filter(it => re.test((it.title + ' ' + it.desc).normalize('NFKC'))) : items;
+  if (!shown.length) {
+    $('news').innerHTML = items.length
+      ? `<li class="msg">${esc(state.newsCur)} に関係する記事は見つかりませんでした（全 ${items.length} 件中）。</li>` : '';
+    return;
+  }
+  const read = new Set(state.newsRead);
+  $('news').innerHTML = shown.map(it => {
     let host = '';
     try { host = new URL(it.url).hostname.replace(/^www\./, ''); } catch {}
-    return `<li>
+    return `<li${read.has(it.url) ? ' class="read"' : ''}>
       <a href="${esc(it.url)}" target="_blank" rel="noopener noreferrer">${esc(it.title)}</a>
       <div class="meta">${esc(relTime(it.time))}${host ? '・' + esc(host) : ''}</div>
       ${it.desc && it.desc !== it.title ? `<p>${esc(it.desc)}</p>` : ''}
@@ -782,6 +1016,7 @@ function renderWatch() {
     return `<div class="rate watch" data-key="${esc(key)}">
       <button class="watch-main" title="${esc(curName(p.base))} / ${esc(curName(p.quote))}">${rateCardBody(p, `${pairLabel(p)}・${curName(p.base)}/${curName(p.quote)}`)}</button>
       <div class="watch-tools">
+        <span class="drag-handle" title="ドラッグで並べ替え" aria-hidden="true">⠿</span>
         <button data-act="left" ${i === 0 ? 'disabled' : ''} aria-label="${esc(key)} を前へ">◀</button>
         <button data-act="right" ${i === n - 1 ? 'disabled' : ''} aria-label="${esc(key)} を後ろへ">▶</button>
         <button data-act="del" aria-label="${esc(key)} を削除">×</button>
@@ -805,8 +1040,40 @@ function renderWatch() {
       else syncUI();
     });
   });
+  grid.querySelectorAll('.drag-handle').forEach(h => h.onpointerdown = e => startWatchDrag(e, h, grid));
   markCards();
   syncUI();
+}
+
+// 取っ手をつかんで動かし、指（マウス）の下にあるカードと入れ替えていく。マウスでもタッチでも動く
+function startWatchDrag(e, handle, grid) {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  const card = handle.closest('.rate.watch');
+  card.classList.add('dragging');
+  document.body.classList.add('dragging-watch');
+  // カードを DOM 上で動かすと pointer capture が外れるので、window で受ける
+  const move = ev => {
+    if (ev.pointerId !== e.pointerId) return;
+    const over = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.rate.watch');
+    if (!over || over === card || over.parentNode !== grid) return;
+    const cards = [...grid.children];
+    grid.insertBefore(card, cards.indexOf(over) < cards.indexOf(card) ? over : over.nextSibling);
+  };
+  const end = ev => {
+    if (ev.pointerId !== e.pointerId) return;
+    window.removeEventListener('pointermove', move);
+    window.removeEventListener('pointerup', end);
+    window.removeEventListener('pointercancel', end);
+    card.classList.remove('dragging');
+    document.body.classList.remove('dragging-watch');
+    const order = [...grid.querySelectorAll('.rate.watch')].map(c => c.dataset.key);
+    if (order.join() !== state.watch.join()) { state.watch = order; saveWatch(); }
+    renderWatch();
+  };
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', end);
+  window.addEventListener('pointercancel', end);
 }
 
 function addWatch() {
@@ -848,22 +1115,41 @@ const OP_LABEL = { '>=': '以上', '<=': '以下' };
 const isMet = (a, v) => a.op === '>=' ? v >= a.target : v <= a.target;
 const saveAlerts = () => store.set('alerts', state.alerts);
 
-// 待機中のアラートを判定し、達成したものは 1 回だけ知らせる
+const isPct = a => a.type === 'pct';
+const DIR_LABEL = { both: '±', up: '+', down: '−' };
+const DIR_TEXT = { both: '以上（上下とも）', up: '以上上昇', down: '以上下落' };
+const pctCond = a => `前日比 ${DIR_LABEL[a.dir]}${fmt(a.pct)}% ${DIR_TEXT[a.dir]}`;
+const dayChg = p => { const v = cross(p, 'last'), b = cross(p, 'prev'); return (v - b) / b * 100; };
+const pctMet = (a, chg) => a.dir === 'up' ? chg >= a.pct : a.dir === 'down' ? chg <= -a.pct : Math.abs(chg) >= a.pct;
+const firedToday = a => isPct(a) && !!state.rates && a.lastHit === state.rates.date;
+const MAX_HISTORY = 50;
+
+// アラートを判定する。レート指定は達成時に 1 回だけ、前日比は基準日ごとに 1 回知らせる
 function checkAlerts() {
-  const hits = [];
+  if (!state.rates) return;
+  const lines = [];
   state.alerts.forEach(a => {
-    if (a.status !== 'waiting') return;
-    const v = cross(pairOf(a.pair), 'last');
-    if (isNaN(v) || !isMet(a, v)) return;
+    const p = pairOf(a.pair), v = cross(p, 'last');
+    if (isNaN(v)) return;
+    if (isPct(a)) {
+      if (a.lastHit === state.rates.date) return;
+      const chg = dayChg(p);
+      if (!pctMet(a, chg)) return;
+      Object.assign(a, { lastHit: state.rates.date, hitRate: v, hitChg: chg });
+      lines.push(`${pairLabel(p)} が前日比 ${chg > 0 ? '+' : ''}${fmt(chg)}% 動きました（${fmt(v, digitsFor(v))}、条件 ${DIR_LABEL[a.dir]}${fmt(a.pct)}%、基準日 ${a.lastHit}）`);
+      return;
+    }
+    if (a.status !== 'waiting' || !isMet(a, v)) return;
     Object.assign(a, { status: 'hit', hitDate: state.rates.date, hitRate: v });
-    hits.push(a);
+    const dg = digitsFor(a.target);
+    lines.push(`${pairLabel(p)} が ${fmt(a.target, dg)} ${OP_LABEL[a.op]}になりました（${fmt(v, dg)}、基準日 ${a.hitDate}）`);
   });
-  if (!hits.length) return;
+  if (!lines.length) return;
   saveAlerts();
-  const lines = hits.map(a => {
-    const p = pairOf(a.pair), dg = digitsFor(a.target);
-    return `${pairLabel(p)} が ${fmt(a.target, dg)} ${OP_LABEL[a.op]}になりました（${fmt(a.hitRate, dg)}、基準日 ${a.hitDate}）`;
-  });
+  const now = Date.now();
+  state.history = [...lines.map(text => ({ at: now, text })), ...state.history].slice(0, MAX_HISTORY);
+  store.set('alertHistory', state.history);
+  renderHistory();
   $('alert-banner-list').innerHTML += lines.map(l => `<li>${esc(l)}</li>`).join('');
   $('alert-banner').hidden = false;
   if ('Notification' in window && Notification.permission === 'granted') {
@@ -875,9 +1161,23 @@ function renderAlerts() {
   const box = $('alert-list');
   if (!state.alerts.length) { box.innerHTML = '<div class="msg">アラートはまだありません。</div>'; markCards(); return; }
   box.innerHTML = `<table class="alert-list">
-    <thead><tr><th>ペア</th><th>条件</th><th>現在値</th><th>目標まで</th><th>状態</th><th></th></tr></thead>
+    <thead><tr><th>ペア</th><th>条件</th><th>現在値</th><th>目標まで／前日比</th><th>状態</th><th></th></tr></thead>
     <tbody>${state.alerts.map(a => {
-      const p = pairOf(a.pair), v = cross(p, 'last'), dg = digitsFor(a.target);
+      const p = pairOf(a.pair), v = cross(p, 'last');
+      if (isPct(a)) {
+        const chg = isNaN(v) ? NaN : dayChg(p), today = firedToday(a);
+        const st = today ? `<span class="badge hit">発動 ${esc(a.lastHit)}（${a.hitChg > 0 ? '+' : ''}${fmt(a.hitChg)}%）</span>`
+          : `<span class="badge">監視中${a.lastHit ? `（前回 ${esc(a.lastHit)}）` : ''}</span>`;
+        return `<tr class="${today ? 'hit' : ''}">
+          <td data-label="ペア"><b>${esc(pairLabel(p))}</b></td>
+          <td data-label="条件">${esc(pctCond(a))}</td>
+          <td data-label="現在値">${isNaN(v) ? '—' : fmt(v, digitsFor(v))}</td>
+          <td data-label="前日比">${isNaN(chg) ? '—' : `<span class="${chg > 0 ? 'up' : chg < 0 ? 'down' : ''}">${chg > 0 ? '+' : ''}${fmt(chg)}%</span>`}</td>
+          <td data-label="状態">${st}</td>
+          <td class="ops"><button class="btn" data-act="del" data-id="${a.id}" aria-label="${esc(pairLabel(p))} のアラートを削除">削除</button></td>
+        </tr>`;
+      }
+      const dg = digitsFor(a.target);
       const dist = isNaN(v) ? '—' : `${a.target >= v ? '+' : ''}${fmt((a.target - v) / v * 100)}%`;
       const st = a.status === 'hit'
         ? `<span class="badge hit">達成 ${esc(a.hitDate)}（${fmt(a.hitRate, dg)}）</span>`
@@ -917,13 +1217,25 @@ function addAlert() {
   const pair = $('alert-pair').value, op = $('alert-op').value;
   const target = parseAmount($('alert-target').value);
   if (!pair) return;
+  if ($('alert-type').value === 'pct') {
+    const dir = $('alert-dir').value;
+    if (isNaN(target) || target <= 0 || target >= 100) { msg.textContent = '変動率を 0 より大きく 100 未満の数値（%）で入力してください'; return; }
+    if (state.alerts.some(a => isPct(a) && a.pair === pair && a.dir === dir && a.pct === target)) {
+      msg.textContent = '同じアラートが登録済みです'; return;
+    }
+    msg.textContent = '';
+    state.alerts.push({ id: Date.now(), type: 'pct', pair, dir, pct: target, lastHit: null, hitRate: null, hitChg: null });
+    checkAlerts(); // 今日の値動きがすでに条件を満たしていれば、その場で知らせる
+    saveAlerts(); renderAlerts();
+    return;
+  }
   if (isNaN(target) || target <= 0) { msg.textContent = '目標レートを正の数値で入力してください'; return; }
   const v = cross(pairOf(pair), 'last');
   if (!isNaN(v) && isMet({ op, target }, v)) {
     msg.textContent = `現在値 ${fmt(v, digitsFor(v))} で既に条件を満たしているため追加しません`;
     return;
   }
-  if (state.alerts.some(a => a.pair === pair && a.op === op && a.target === target && a.status === 'waiting')) {
+  if (state.alerts.some(a => !isPct(a) && a.pair === pair && a.op === op && a.target === target && a.status === 'waiting')) {
     msg.textContent = '同じアラートが登録済みです'; return;
   }
   msg.textContent = '';
@@ -931,22 +1243,43 @@ function addAlert() {
   saveAlerts(); renderAlerts();
 }
 
-// 目標レート欄に現在値を入れる
+// 目標レート欄に現在値（前日比なら 1%）を入れる
 function prefillAlertTarget() {
-  const v = cross(pairOf($('alert-pair').value), 'last');
-  $('alert-target').value = isNaN(v) ? '' : v.toFixed(digitsFor(v));
+  if ($('alert-type').value === 'pct') {
+    $('alert-target').value = '1.0';
+  } else {
+    const v = cross(pairOf($('alert-pair').value), 'last');
+    $('alert-target').value = isNaN(v) ? '' : v.toFixed(digitsFor(v));
+  }
   $('alert-msg').textContent = '';
 }
 
-// カードに 🔔（待機中）/ 強調（達成済み）を付ける
+// 種類に合わせて入力欄を切り替える
+function syncAlertForm() {
+  const pct = $('alert-type').value === 'pct';
+  $('alert-op').hidden = pct;
+  $('alert-dir').hidden = !pct;
+  $('alert-unit').hidden = !pct;
+  $('alert-target').setAttribute('aria-label', pct ? '変動率（%）' : '目標レート');
+}
+
+function renderHistory() {
+  const ul = $('alert-history');
+  $('history-clear').disabled = !state.history.length;
+  if (!state.history.length) { ul.innerHTML = '<li class="msg">まだ発動していません。</li>'; return; }
+  const when = t => new Date(t).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  ul.innerHTML = state.history.map(h => `<li><time datetime="${new Date(h.at).toISOString()}">${esc(when(h.at))}</time><span>${esc(h.text)}</span></li>`).join('');
+}
+
+// カードに 🔔（監視中）/ 強調（達成・本日発動）を付ける
 function markCards() {
   document.querySelectorAll('.rate[data-key]').forEach(card => {
     const mine = state.alerts.filter(a => a.pair === card.dataset.key);
-    card.classList.toggle('alert-hit', mine.some(a => a.status === 'hit'));
+    card.classList.toggle('alert-hit', mine.some(a => a.status === 'hit' || firedToday(a)));
     const label = card.querySelector('.pair');
     if (!label) return;
     label.querySelector('.bell')?.remove();
-    const waiting = mine.filter(a => a.status === 'waiting').length;
+    const waiting = mine.filter(a => isPct(a) || a.status === 'waiting').length;
     if (waiting) label.insertAdjacentHTML('beforeend', `<span class="bell" title="待機中のアラート ${waiting} 件">🔔</span>`);
   });
 }
@@ -1040,8 +1373,124 @@ document.addEventListener('visibilitychange', autoTick); // タブに戻った�
   $('collapse-all').onclick = () => { sections.forEach(s => collapsed.add(s.dataset.sec)); sections.forEach(apply); save(); };
 }
 
+/* ---------- ニュースの検索キーワード（定番 + 保存したもの） ---------- */
+const NEWS_PRESETS = [ // [URL 用の名前, 検索語, 表示名]
+  ['fx', '為替', '為替全般'], ['usdjpy', 'ドル円', 'ドル円'], ['eurjpy', 'ユーロ円', 'ユーロ円'],
+  ['yen', '円安 OR 円高', '円安・円高'], ['boj', '日銀 為替', '日銀・介入'],
+];
+const MAX_SAVED_KW = 20;
+
+function buildNewsSelect(selected) {
+  const sel = $('news-q');
+  const cur = selected ?? sel.value ?? NEWS_PRESETS[0][1];
+  let html = NEWS_PRESETS.map(([, q, l]) => `<option value="${esc(q)}">${esc(l)}</option>`).join('');
+  if (state.newsSaved.length) {
+    html += `<optgroup label="保存したキーワード">${state.newsSaved.map(q => `<option value="${esc(q)}">${esc(q)}</option>`).join('')}</optgroup>`;
+  }
+  // URL で指定された未保存のキーワードは、その場だけ選択肢に加える
+  if (cur && !NEWS_PRESETS.some(x => x[1] === cur) && !state.newsSaved.includes(cur)) {
+    html += `<optgroup label="URL で指定"><option value="${esc(cur)}">${esc(cur)}</option></optgroup>`;
+  }
+  sel.innerHTML = html;
+  sel.value = cur || NEWS_PRESETS[0][1];
+  $('news-kw-del').hidden = !state.newsSaved.includes(sel.value);
+}
+
+function saveKeyword() {
+  const q = $('news-kw').value.normalize('NFKC').replace(/\s+/g, ' ').trim();
+  if (!q) return;
+  if (!NEWS_PRESETS.some(x => x[1] === q) && !state.newsSaved.includes(q)) {
+    state.newsSaved = [...state.newsSaved, q].slice(-MAX_SAVED_KW);
+    store.set('newsSaved', state.newsSaved);
+  }
+  $('news-kw').value = '';
+  buildNewsSelect(q); writeHash(); loadNews();
+}
+
+function deleteKeyword() {
+  const q = $('news-q').value;
+  state.newsSaved = state.newsSaved.filter(x => x !== q);
+  store.set('newsSaved', state.newsSaved);
+  buildNewsSelect(NEWS_PRESETS[0][1]); writeHash(); loadNews();
+}
+
+// 開いた記事を既読にする（新しいものから MAX_READ 件を記憶）
+function markRead(url) {
+  state.newsRead = [url, ...state.newsRead.filter(u => u !== url)].slice(0, MAX_READ);
+  store.set('newsRead', state.newsRead);
+}
+
+/* ---------- データ管理（設定の書き出し・読み込み） ---------- */
+const isBool = v => typeof v === 'boolean';
+const isStrArr = v => Array.isArray(v) && v.every(x => typeof x === 'string');
+// 書き出す項目と、読み込むときの形のチェック（ニュースのキャッシュ fx:news:* は対象外）
+const SETTINGS = {
+  theme: v => ['auto', 'light', 'dark'].includes(v),
+  auto: isBool, ma: isBool, bb: isBool, rsi: isBool,
+  compare: isStrArr,
+  watch: v => isStrArr(v) && v.every(k => /^[A-Z]{3}\/[A-Z]{3}$/.test(k)),
+  alerts: v => Array.isArray(v) && v.every(a => a && typeof a === 'object' && typeof a.id === 'number' && typeof a.pair === 'string'),
+  alertHistory: v => Array.isArray(v) && v.every(h => h && typeof h.at === 'number' && typeof h.text === 'string'),
+  collapsed: isStrArr,
+  conv: v => !!v && typeof v === 'object' && !Array.isArray(v),
+  newsSaved: isStrArr, newsCur: v => typeof v === 'string', newsRead: isStrArr,
+};
+
+function exportSettings() {
+  const settings = {};
+  Object.keys(SETTINGS).forEach(k => { const v = store.get(k, undefined); if (v !== undefined) settings[k] = v; });
+  const out = { app: 'fx-dashboard', version: 1, exportedAt: new Date().toISOString(), settings };
+  download(JSON.stringify(out, null, 2), `fx-dashboard-settings-${ymd(new Date())}.json`, 'application/json');
+  $('data-msg').textContent = `${Object.keys(settings).length} 項目を書き出しました。`;
+}
+
+async function importSettings(file) {
+  const msg = $('data-msg');
+  try {
+    let j;
+    try { j = JSON.parse(await file.text()); } catch { throw new Error('JSON として読めません'); }
+    if (j?.app !== 'fx-dashboard' || !j.settings || typeof j.settings !== 'object') throw new Error('fx-dashboard の設定ファイルではありません');
+    const ok = Object.keys(SETTINGS).filter(k => k in j.settings && SETTINGS[k](j.settings[k]));
+    const skipped = Object.keys(j.settings).filter(k => !ok.includes(k));
+    if (!ok.length) throw new Error('読み込める項目がありません');
+    const note = skipped.length ? `\n（形式が合わない ${skipped.length} 項目は読み込みません: ${skipped.join(', ')}）` : '';
+    if (!confirm(`設定 ${ok.length} 項目を読み込み、今の設定を置き換えます。よろしいですか？${note}`)) return;
+    Object.keys(SETTINGS).forEach(k => { try { localStorage.removeItem('fx:' + k); } catch {} });
+    ok.forEach(k => store.set(k, j.settings[k]));
+    location.reload();
+  } catch (e) {
+    msg.innerHTML = `<span class="err">読み込めませんでした（${esc(e.message)}）</span>`;
+  }
+}
+
 buildPairSelect();
-$('alert-pair').onchange = prefillAlertTarget;
+buildNewsSelect(NEWS_PRESETS[0][1]);
+renderNewsCurChips();
+$('news-kw-add').onclick = saveKeyword;
+$('news-kw').onkeydown = e => { if (e.key === 'Enter') saveKeyword(); };
+$('news-kw-del').onclick = deleteKeyword;
+// 左クリック・中クリックで開いた記事を既読に
+['click', 'auxclick'].forEach(t => $('news').addEventListener(t, e => {
+  const a = e.target.closest('a');
+  if (!a) return;
+  markRead(a.getAttribute('href'));
+  a.closest('li')?.classList.add('read');
+}));
+$('export-settings').onclick = exportSettings;
+$('import-settings').onclick = () => $('import-file').click();
+$('import-file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importSettings(f); };
+$('bb').onchange = e => { state.bb = e.target.checked; store.set('bb', state.bb); loadChart(); };
+$('rsi').onchange = e => { state.rsi = e.target.checked; store.set('rsi', state.rsi); loadChart(); };
+$('zoom-reset').onclick = () => { chart?.resetZoom(); syncZoomBtn(); };
+$('csv').onclick = () => { const c = buildCsv(); if (c) download(c.text, c.name, 'text/csv'); };
+$('alert-type').onchange = () => { syncAlertForm(); prefillAlertTarget(); };
+$('history-clear').onclick = () => {
+  if (!confirm('アラートの発動履歴をすべて消去します。よろしいですか？')) return;
+  state.history = []; store.set('alertHistory', []); renderHistory();
+};
+syncAlertForm();
+renderHistory();
+$('alert-pair').onchange = () => { if ($('alert-type').value !== 'pct') prefillAlertTarget(); };
 $('alert-op').onchange = () => $('alert-msg').textContent = '';
 $('alert-add').onclick = addAlert;
 $('alert-target').onkeydown = e => { if (e.key === 'Enter') addAlert(); };
@@ -1088,13 +1537,12 @@ $('auto').checked = state.auto;
 $('auto').onchange = e => { state.auto = e.target.checked; store.set('auto', state.auto); autoTick(); };
 $('reload-rates').onclick = () => { loadRates(); loadChart(); };
 $('reload-news').onclick = loadNews;
-$('news-q').onchange = () => { writeHash(); loadNews(); };
+$('news-q').onchange = () => { $('news-kw-del').hidden = !state.newsSaved.includes($('news-q').value); writeHash(); loadNews(); };
 
 /* ---------- 表示状態を URL に残す ----------
-   例: #pair=EURUSD&p=1Y ／ #mode=compare&c=USD,EUR&p=6M&ma=0&news=boj
-   ma と news は既定値（移動平均あり・為替全般）のときは省く */
-const NEWS_KEYS = ['fx', 'usdjpy', 'eurjpy', 'yen', 'boj']; // #news-q の選択肢の順
-
+   例: #pair=EURUSD&p=1Y&bb=1&rsi=1 ／ #mode=compare&c=USD,EUR&p=6M&ma=0&news=boj ／ #news=FOMC
+   ma と news は既定値（移動平均あり・為替全般）のとき、bb と rsi はオフのときは省く。
+   news は定番なら短い名前、保存したキーワードならその語をそのまま入れる */
 function writeHash() {
   const p = new URLSearchParams();
   if (state.mode === 'compare') { p.set('mode', 'compare'); p.set('c', state.compare.join(',')); }
@@ -1102,8 +1550,11 @@ function writeHash() {
   const per = PERIODS.find(([, d]) => d === state.days);
   if (per) p.set('p', per[0]);
   if (!state.ma) p.set('ma', '0');
-  const ni = $('news-q').selectedIndex;
-  if (ni > 0) p.set('news', NEWS_KEYS[ni]);
+  if (state.bb) p.set('bb', '1');
+  if (state.rsi) p.set('rsi', '1');
+  const q = $('news-q').value, pre = NEWS_PRESETS.find(x => x[1] === q);
+  if (pre) { if (pre[0] !== 'fx') p.set('news', pre[0]); }
+  else if (q) p.set('news', q);
   const h = '#' + p.toString().replace(/%2C/g, ',');
   if (location.hash !== h) history.replaceState(null, '', h); // 履歴は増やさない
 }
@@ -1121,7 +1572,11 @@ function applyHash() {
     if (c.length) state.compare = c;
   }
   state.ma = p.get('ma') !== '0';
-  $('news-q').selectedIndex = Math.max(0, NEWS_KEYS.indexOf(p.get('news') || 'fx'));
+  state.bb = p.get('bb') === '1';
+  state.rsi = p.get('rsi') === '1';
+  const nv = (p.get('news') || '').trim().slice(0, 40);
+  const pre = NEWS_PRESETS.find(x => x[0] === nv);
+  buildNewsSelect(pre ? pre[1] : nv || NEWS_PRESETS[0][1]);
 }
 
 if (location.hash.length > 1) { applyHash(); buildPairSelect(); }
