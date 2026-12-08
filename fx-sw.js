@@ -1,9 +1,9 @@
 // 為替ダッシュボードの Service Worker
 // ・画面（HTML・マニフェスト・アイコン・Chart.js）: キャッシュを先に返し、裏で最新版に更新
 // ・レートとニュースの API: ネット優先。つながらなければ前回取得したデータを返す
-const VERSION = 'v2';
+const VERSION = 'v3';
 const SHELL_CACHE = `fx-shell-${VERSION}`;
-const DATA_CACHE = `fx-data-${VERSION}`;
+const DATA_CACHE = 'fx-data-v2'; // 画面の更新で前回のデータが消えないよう、データ側は据え置き
 const CHART_JS = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js';
 const SHELL = [
   './fx-dashboard.html',
@@ -16,7 +16,10 @@ const SHELL = [
 const DATA_HOSTS = ['api.frankfurter.dev', 'api.rss2json.com'];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(SHELL_CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // HTTP キャッシュの古い版を拾わないよう、サーバーから取り直す
+  e.waitUntil(caches.open(SHELL_CACHE)
+    .then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' }))))
+    .then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {
@@ -81,7 +84,8 @@ async function trimCache(cache) {
 async function staleWhileRevalidate(req) {
   const cache = await caches.open(SHELL_CACHE);
   const hit = await cache.match(req, { ignoreSearch: true });
-  const update = fetch(req)
+  // no-cache: HTTP キャッシュがあってもサーバーに更新の有無を確認する（変わっていなければ 304 で軽い）
+  const update = fetch(req, { cache: 'no-cache' })
     .then(res => { if (res.ok) cache.put(req, res.clone()); return res; })
     .catch(() => null);
   return hit || (await update) || Response.error();
