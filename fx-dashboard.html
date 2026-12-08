@@ -292,7 +292,7 @@
 <footer>
   レート: <a href="https://frankfurter.dev/" target="_blank" rel="noopener">Frankfurter API</a>（欧州中央銀行 ECB の参照レート。営業日ごとに1回更新、リアルタイムではありません）。
   移動平均は営業日ベースで計算しています。
-  ニュース: Bing ニュース RSS（<a href="https://rss2json.com/" target="_blank" rel="noopener">rss2json</a> 経由で取得）。掲載日時は配信元の RSS に基づく目安です。各記事の著作権は配信元に帰属します。
+  ニュース: Bing ニュース RSS。取得できないときは Google ニュース、Yahoo!ニュース（経済）の RSS の順に切り替え（いずれも<a href="https://rss2json.com/" target="_blank" rel="noopener">rss2json</a> 経由で取得）。掲載日時は配信元の RSS に基づく目安です。各記事の著作権は配信元に帰属します。
 </footer>
 
 <script>
@@ -588,10 +588,14 @@ async function loadCompare() {
 }
 
 /* ---------- ニュース ---------- */
-const newsFeeds = q => [
-  `https://www.bing.com/news/search?q=${encodeURIComponent(q)}&format=rss&setlang=ja&cc=JP`,
-  `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=ja&gl=JP&ceid=JP:ja`,
+// 上から順に試し、最初に取得できたものを使う
+const newsSources = q => [
+  { name: 'Bing ニュース', feed: `https://www.bing.com/news/search?q=${encodeURIComponent(q)}&format=rss&setlang=ja&cc=JP` },
+  { name: 'Google ニュース', feed: `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=ja&gl=JP&ceid=JP:ja` },
+  // 検索に対応していない経済ニュース全体のフィードなので、為替関連の語で絞り込む
+  { name: 'Yahoo!ニュース（経済）', feed: 'https://news.yahoo.co.jp/rss/categories/business.xml', filter: true },
 ];
+const FX_WORDS = /為替|円安|円高|円相場|ドル|ユーロ|ポンド|元安|元高|ウォン|日銀|介入|FRB|ECB|利上げ|利下げ|金利|NY円/;
 
 // Bing のリダイレクト URL から元記事の URL を取り出す
 function realLink(link) {
@@ -642,22 +646,51 @@ function renderNews(items) {
   }).join('');
 }
 
+// 戻り値: { items, source, filtered }
+//   filtered: true=為替関連で絞り込んだ / false=該当がなく絞り込まずに表示 / undefined=絞り込みなし
 async function fetchNews(q) {
-  let lastErr;
-  for (const feed of newsFeeds(q)) {
+  const errors = [];
+  for (const src of newsSources(q)) {
     try {
-      const j = await getJSON(`https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(feed)}`);
+      const j = await getJSON(`https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(src.feed)}`);
       if (j.status !== 'ok' || !j.items?.length) throw new Error(j.message || '記事がありません');
-      const items = j.items.map(it => ({
+      let items = j.items.map(it => ({
         title: it.title,
         url: realLink(it.link),
         time: Date.parse(String(it.pubDate).replace(' ', 'T') + 'Z') || 0, // rss2json の pubDate は UTC
         desc: (it.description || '').replace(/<[^>]*>/g, '').trim(),
       }));
-      return dedupe(items.sort((a, b) => b.time - a.time));
-    } catch (e) { lastErr = e; }
+      let filtered;
+      if (src.filter) {
+        const hit = items.filter(it => FX_WORDS.test(it.title + ' ' + it.desc));
+        filtered = hit.length > 0;
+        if (filtered) items = hit;
+      }
+      return { items: dedupe(items.sort((a, b) => b.time - a.time)), source: src.name, filtered };
+    } catch (e) { errors.push(`${src.name}: ${e.message}`); }
   }
-  throw lastErr;
+  throw new Error(errors.join(' ／ '));
+}
+
+// 先頭の取得元以外を使ったときの説明
+function newsSourceNote(r) {
+  const primary = newsSources('')[0].name;
+  if (!r.source || r.source === primary) return '';
+  let s = `${primary} から取得できなかったため、${r.source} の記事を表示しています。`;
+  if (r.filtered === true) s += '為替関連の記事だけに絞り込んでいます。';
+  if (r.filtered === false) s += '為替関連の記事が見つからなかったため、経済ニュースをそのまま表示しています。';
+  return s;
+}
+
+function showNewsNotice(text) {
+  const notice = $('news-notice');
+  notice.textContent = text + ' ';
+  const btn = document.createElement('button');
+  btn.className = 'btn';
+  btn.textContent = '再試行';
+  btn.onclick = loadNews;
+  notice.append(btn);
+  notice.hidden = false;
 }
 
 let newsReq = 0;
@@ -672,21 +705,23 @@ async function loadNews() {
   else $('news').innerHTML = '<li class="msg">ニュースを取得中…</li>';
   notice.hidden = true;
   try {
-    const items = await fetchNews(q);
+    const r = await fetchNews(q);
     if (req !== newsReq) return; // 途中で検索語が変わった
-    store.set(cacheKey, { at: Date.now(), items });
-    renderNews(items);
+    store.set(cacheKey, { at: Date.now(), items: r.items, source: r.source });
+    renderNews(r.items);
     state.last.news = Date.now();
-    $('news-stamp').textContent = `最終取得 ${hhmm(state.last.news)}`;
+    $('news-stamp').textContent = `最終取得 ${hhmm(state.last.news)}・${r.source}`;
+    const note = newsSourceNote(r);
+    if (note) showNewsNotice(note);
   } catch (e) {
     if (req !== newsReq) return;
     state.last.news = Date.now(); // 失敗時も次の自動更新までは再試行しない
     if (cached) {
-      notice.hidden = false;
-      notice.textContent = `最新の取得に失敗したため、キャッシュ（取得: ${relTime(cached.at)}）を表示しています（${e.message}）。`;
-      $('news-stamp').textContent = `キャッシュ ${hhmm(cached.at)}`;
+      showNewsNotice(`すべての取得元で取得に失敗したため、キャッシュ（取得: ${relTime(cached.at)}）を表示しています（${e.message}）。`);
+      $('news-stamp').textContent = `キャッシュ ${hhmm(cached.at)}${cached.source ? '・' + cached.source : ''}`;
     } else {
-      $('news').innerHTML = `<li class="msg err">ニュースを取得できませんでした（${esc(e.message)}）。時間をおいて「更新」を押してください。</li>`;
+      $('news').innerHTML = `<li class="msg err">ニュースを取得できませんでした（${esc(e.message)}）。</li>`;
+      showNewsNotice('時間をおいて再試行してください。');
       $('news-stamp').textContent = '';
     }
   }
