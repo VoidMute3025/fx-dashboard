@@ -1,0 +1,1057 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>為替ダッシュボード</title>
+<link rel="manifest" href="fx-dashboard.webmanifest">
+<link rel="icon" type="image/png" href="fx-icons/icon-192.png">
+<link rel="apple-touch-icon" href="fx-icons/apple-touch-icon.png">
+<meta name="theme-color" id="theme-color" content="#0f1218">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="為替">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<script>
+  // 描画前にテーマを決めて、読み込み時のちらつきを防ぐ（auto は OS の設定に従う）
+  (() => {
+    let pref = 'auto';
+    try { pref = JSON.parse(localStorage.getItem('fx:theme')) || 'auto'; } catch {}
+    const dark = pref === 'dark' || (pref === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  })();
+</script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #f5f6f8; --card: #fff; --text: #1d2330; --muted: #6b7280;
+    --line: #e5e7eb; --accent: #2563eb; --up: #16a34a; --down: #dc2626; --warn: #b45309;
+    --ma1: #f59e0b; --ma2: #a855f7;
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0f1218; --card: #181c24; --text: #e6e8ec; --muted: #9aa3b2; --line: #2a303b; --accent: #60a5fa; --up: #4ade80; --down: #f87171; --warn: #fbbf24; --ma1: #fbbf24; --ma2: #c084fc;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, "Segoe UI", "Hiragino Sans", "Yu Gothic UI", sans-serif; background: var(--bg); color: var(--text); }
+  header { padding: 20px 24px 8px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px; }
+  header .spacer { flex: 1; }
+  h1 { font-size: 22px; margin: 0; }
+  .muted { color: var(--muted); font-size: 13px; }
+  label.toggle { font-size: 13px; color: var(--muted); display: inline-flex; align-items: center; gap: 5px; cursor: pointer; user-select: none; }
+  main { padding: 8px 24px 32px; display: grid; gap: 20px; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  h2 { font-size: 16px; margin: 0 0 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  h2 .spacer { flex: 1; }
+  h2 .stamp { font-size: 12px; font-weight: normal; color: var(--muted); }
+  .rates { grid-column: 1 / -1; }
+  .rate-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .rate { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; cursor: pointer; background: transparent; color: inherit; text-align: left; font: inherit; }
+  .rate:hover, .rate.active { border-color: var(--accent); }
+  .rate .pair { font-size: 13px; color: var(--muted); }
+  .rate .val { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; margin: 2px 0; }
+  .chg { font-size: 13px; font-variant-numeric: tabular-nums; }
+  .up { color: var(--up); } .down { color: var(--down); }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+  .seg { display: inline-flex; gap: 4px; }
+  select, button.btn { font: inherit; font-size: 13px; padding: 5px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; }
+  button.btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .compare-picks { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-bottom: 10px; }
+  .compare-picks .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+  .chart-wrap { position: relative; height: 360px; }
+  .stats { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 10px; font-size: 13px; color: var(--muted); }
+  .stats b { color: var(--text); font-variant-numeric: tabular-nums; }
+  .stats b.up { color: var(--up); } .stats b.down { color: var(--down); }
+  [hidden] { display: none !important; }
+  .sec-toggle { font: inherit; font-weight: inherit; color: inherit; background: transparent; border: 0; padding: 0; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  .sec-toggle::before { content: '▼'; font-size: 10px; color: var(--muted); width: 10px; transition: transform .15s; }
+  .sec-toggle:hover { color: var(--accent); }
+  section.collapsed .sec-toggle::before { transform: rotate(-90deg); }
+  section.collapsed { align-self: start; }
+  section.collapsed > h2 { margin-bottom: 0; }
+  section.collapsed > :not(h2) { display: none !important; }
+  .converter { grid-column: 1 / -1; }
+  .conv-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .conv-row input { font: inherit; font-size: 16px; padding: 6px 10px; width: 180px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); font-variant-numeric: tabular-nums; }
+  .conv-row select { font-size: 15px; }
+  .conv-result { font-size: 22px; font-weight: 600; margin: 12px 0 2px; font-variant-numeric: tabular-nums; }
+  .conv-rate { font-size: 13px; color: var(--muted); }
+  .conv-all { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px 16px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+  .conv-all b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .conv-note { font-size: 12px; color: var(--muted); margin-top: 8px; }
+  .watchlist { grid-column: 1 / -1; }
+  .watch-add { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 12px; font-size: 13px; }
+  .watch-add .err { font-size: 12px; }
+  .rate.watch { padding: 0; display: flex; flex-direction: column; }
+  .rate.watch .watch-main { flex: 1; padding: 10px 12px 4px; background: transparent; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .watch-tools { display: flex; justify-content: flex-end; gap: 2px; padding: 0 6px 6px; }
+  .watch-tools button { background: transparent; border: 0; color: var(--muted); cursor: pointer; font-size: 12px; padding: 2px 6px; border-radius: 4px; }
+  .watch-tools button:hover:not(:disabled) { color: var(--text); background: var(--line); }
+  .watch-tools button:disabled { opacity: .3; cursor: default; }
+  .alerts { grid-column: 1 / -1; }
+  .alert-add { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 12px; font-size: 13px; }
+  .alert-add input { font: inherit; font-size: 13px; padding: 5px 8px; width: 120px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); font-variant-numeric: tabular-nums; }
+  .alert-add .err { font-size: 12px; }
+  table.alert-list { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .alert-list th { text-align: left; font-weight: normal; color: var(--muted); padding: 4px 8px; border-bottom: 1px solid var(--line); }
+  .alert-list td { padding: 6px 8px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  .alert-list tr.hit td { background: color-mix(in srgb, var(--warn) 12%, transparent); }
+  .alert-list td.ops { text-align: right; white-space: nowrap; }
+  .alert-list td.ops button { font-size: 12px; padding: 2px 8px; }
+  .alert-wrap { overflow-x: auto; }
+  .badge { font-size: 12px; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--line); color: var(--muted); }
+  .badge.hit { border-color: var(--warn); color: var(--warn); }
+  .rate.alert-hit { border-color: var(--warn); box-shadow: 0 0 0 1px var(--warn) inset; }
+  .bell { margin-left: 4px; font-size: 11px; }
+  #alert-banner { margin: 0 24px 8px; padding: 10px 14px; border-radius: 8px; border: 1px solid var(--warn); background: color-mix(in srgb, var(--warn) 14%, var(--card)); font-size: 14px; display: flex; gap: 12px; align-items: flex-start; }
+  #alert-banner ul { margin: 0; padding-left: 18px; flex: 1; }
+  #alert-banner button { background: transparent; border: 0; color: var(--text); cursor: pointer; font-size: 16px; }
+  ul.news { list-style: none; margin: 0; padding: 0; max-height: 520px; overflow-y: auto; }
+  ul.news li { padding: 10px 0; border-bottom: 1px solid var(--line); }
+  ul.news li:last-child { border-bottom: none; }
+  ul.news a { color: var(--text); text-decoration: none; font-weight: 600; font-size: 14px; line-height: 1.45; }
+  ul.news a:hover { color: var(--accent); text-decoration: underline; }
+  ul.news p { margin: 4px 0 0; font-size: 12px; color: var(--muted); line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .meta { font-size: 12px; color: var(--muted); margin-top: 3px; }
+  .msg { color: var(--muted); font-size: 13px; padding: 12px 0; }
+  .notice { font-size: 12px; color: var(--warn); margin: -4px 0 8px; }
+  .err { color: var(--down); }
+  footer { padding: 0 24px 24px; font-size: 12px; color: var(--muted); line-height: 1.7; }
+  footer a { color: var(--muted); }
+  .sm { display: none; }
+  .offline-badge { font-size: 12px; color: var(--warn); border: 1px solid var(--warn); border-radius: 4px; padding: 2px 8px; }
+  /* ホーム画面から起動したとき、iPhone のノッチ等に重ならないように */
+  body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+
+  /* ---------- スマホ（幅 600px 以下） ---------- */
+  @media (max-width: 600px) {
+    .lg { display: none; }
+    .sm { display: inline; }
+    header { padding: 14px 12px 6px; gap: 6px 8px; }
+    header h1 { font-size: 19px; }
+    header #asof { flex-basis: 100%; order: 1; font-size: 12px; }
+    header .spacer { display: none; }
+    header .btn { padding: 5px 8px; }
+    main { padding: 6px 12px 24px; gap: 12px; }
+    #alert-banner { margin: 0 12px 8px; }
+    footer { padding: 0 12px 20px; }
+    section { padding: 12px; }
+    h2 { font-size: 15px; }
+    /* 入力時に iPhone が自動で拡大しないよう 16px 以上に */
+    input, select, .conv-row input, .alert-add input { font-size: 16px; }
+    select { max-width: 100%; }
+
+    .rate-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .rate { padding: 8px 10px; }
+    .rate .pair { font-size: 11px; }
+    .rate .val { font-size: 19px; }
+    .chg { font-size: 11px; }
+    .rate.watch .watch-main { padding: 8px 10px 2px; }
+    .watch-tools { padding: 0 4px 4px; }
+    .watch-tools button { font-size: 14px; min-width: 36px; min-height: 32px; }
+
+    .conv-row { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+    .conv-row input { grid-column: 1 / -1; width: 100%; }
+    .conv-row .btn { padding: 6px 10px; }
+    .conv-result { font-size: 19px; }
+    .conv-all { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+    .watch-add { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+    .watch-add .btn, .watch-add .err { grid-column: 1 / -1; }
+    .watch-add .btn { min-height: 36px; }
+
+    .alert-add { display: grid; grid-template-columns: auto minmax(0, 1fr); }
+    .alert-add #alert-pair, .alert-add #alert-op, .alert-add .btn, .alert-add .err { grid-column: 1 / -1; }
+    .alert-add input { width: 100%; }
+    .alert-add .btn { min-height: 36px; }
+    /* アラート一覧は 1 件ずつのカードに */
+    table.alert-list, .alert-list tbody, .alert-list tr, .alert-list td { display: block; }
+    .alert-list thead { display: none; }
+    .alert-list tr { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; margin-bottom: 8px; }
+    .alert-list td { border: 0; padding: 3px 0; display: flex; justify-content: space-between; gap: 8px; }
+    .alert-list td[data-label]::before { content: attr(data-label); color: var(--muted); }
+    .alert-list tr.hit td { background: transparent; }
+    .alert-list tr.hit { background: color-mix(in srgb, var(--warn) 12%, transparent); }
+    .alert-list td.ops { justify-content: flex-end; padding-top: 6px; }
+    .alert-list td.ops button { min-height: 32px; padding: 4px 12px; }
+
+    .controls { gap: 6px; }
+    .controls #pair { flex: 1 1 100%; }
+    .chart-wrap { height: 260px; }
+    .stats { gap: 6px 12px; font-size: 12px; }
+    ul.news { max-height: none; overflow: visible; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>為替ダッシュボード</h1>
+  <span class="muted" id="asof">読み込み中…</span>
+  <span class="spacer"></span>
+  <span class="offline-badge" id="offline" hidden>オフライン（前回取得したデータを表示中）</span>
+  <button class="btn" id="install" hidden>アプリとしてインストール</button>
+  <span class="seg" id="theme" role="group" aria-label="表示テーマ" title="表示テーマ（自動は OS の設定に合わせる）">
+    <button class="btn" data-theme-pref="auto">自動</button>
+    <button class="btn" data-theme-pref="light" aria-label="ライト">☀<span class="lg"> ライト</span></button>
+    <button class="btn" data-theme-pref="dark" aria-label="ダーク">🌙<span class="lg"> ダーク</span></button>
+  </span>
+  <button class="btn" id="expand-all" aria-label="すべて展開"><span class="lg">すべて展開</span><span class="sm">全展開</span></button>
+  <button class="btn" id="collapse-all" aria-label="すべて折りたたむ"><span class="lg">すべて折りたたむ</span><span class="sm">全てたたむ</span></button>
+  <label class="toggle" title="ニュース5分ごと・レート30分ごと。タブが非表示の間は停止"><input type="checkbox" id="auto"> 自動更新</label>
+</header>
+
+<div id="alert-banner" role="alert" hidden>
+  <span>🔔</span>
+  <ul id="alert-banner-list"></ul>
+  <button id="alert-banner-close" aria-label="アラートのお知らせを閉じる">×</button>
+</div>
+
+<main>
+  <section class="rates" data-sec="rates">
+    <h2><button class="sec-toggle">主要通貨（対円）</button><span class="stamp" id="rates-stamp"></span><span class="spacer"></span><button class="btn" id="reload-rates">更新</button></h2>
+    <div class="rate-grid" id="rate-grid"><div class="msg">レートを取得中…</div></div>
+  </section>
+
+  <section class="converter" data-sec="converter">
+    <h2><button class="sec-toggle">通貨換算</button></h2>
+    <div class="conv-row">
+      <input type="text" id="conv-amount" inputmode="decimal" aria-label="金額" autocomplete="off">
+      <select id="conv-from" aria-label="換算元の通貨"></select>
+      <button class="btn" id="conv-swap" title="換算元と換算先を入れ替え" aria-label="換算元と換算先を入れ替え">⇄</button>
+      <select id="conv-to" aria-label="換算先の通貨"></select>
+    </div>
+    <div class="conv-result" id="conv-result">—</div>
+    <div class="conv-rate" id="conv-rate"></div>
+    <div class="conv-all" id="conv-all"></div>
+    <div class="conv-note" id="conv-note">ECB 参照レートによる概算です。銀行や両替所の手数料・スプレッドは含みません。</div>
+  </section>
+
+  <section class="watchlist" data-sec="watch">
+    <h2><button class="sec-toggle">ウォッチリスト</button></h2>
+    <div class="watch-add">
+      <select id="watch-base" aria-label="基軸通貨"></select>
+      <span>/</span>
+      <select id="watch-quote" aria-label="決済通貨"></select>
+      <button class="btn" id="watch-add">追加</button>
+      <span class="err" id="watch-msg"></span>
+    </div>
+    <div class="rate-grid" id="watch-grid"><div class="msg">レートを取得中…</div></div>
+  </section>
+
+  <section class="alerts" data-sec="alerts">
+    <h2><button class="sec-toggle">レートアラート</button><span class="spacer"></span><button class="btn" id="alert-perm" hidden>通知を許可</button></h2>
+    <div class="alert-add">
+      <select id="alert-pair" aria-label="アラートの通貨ペア"></select>
+      <span>が</span>
+      <input type="text" id="alert-target" inputmode="decimal" aria-label="目標レート" autocomplete="off">
+      <select id="alert-op" aria-label="条件">
+        <option value=">=">以上になったら</option>
+        <option value="<=">以下になったら</option>
+      </select>
+      <button class="btn" id="alert-add">追加</button>
+      <span class="err" id="alert-msg"></span>
+    </div>
+    <div class="alert-wrap" id="alert-list"></div>
+    <div class="conv-note">判定はレート取得時（初回・自動更新・手動更新）に、ECB 参照レート（営業日ごとに1回更新）で行います。ページを開いている間だけ判定されます。</div>
+  </section>
+
+  <section data-sec="chart">
+    <h2><button class="sec-toggle">チャート</button></h2>
+    <div class="controls">
+      <span class="seg" id="modes">
+        <button class="btn" data-mode="single">単体</button>
+        <button class="btn" data-mode="compare">比較</button>
+      </span>
+      <select id="pair"></select>
+      <span class="seg" id="periods"></span>
+      <label class="toggle" id="ma-wrap"><input type="checkbox" id="ma"> 移動平均（25日・75日）</label>
+    </div>
+    <div class="compare-picks" id="compare-picks" hidden></div>
+    <div class="chart-wrap"><canvas id="chart"></canvas></div>
+    <div class="stats" id="stats"></div>
+  </section>
+
+  <section data-sec="news">
+    <h2><button class="sec-toggle">為替ニュース</button><span class="stamp" id="news-stamp"></span><span class="spacer"></span>
+      <select id="news-q">
+        <option value="為替">為替全般</option>
+        <option value="ドル円">ドル円</option>
+        <option value="ユーロ円">ユーロ円</option>
+        <option value="円安 OR 円高">円安・円高</option>
+        <option value="日銀 為替">日銀・介入</option>
+      </select>
+      <button class="btn" id="reload-news">更新</button>
+    </h2>
+    <div class="notice" id="news-notice" hidden></div>
+    <ul class="news" id="news"><li class="msg">ニュースを取得中…</li></ul>
+  </section>
+</main>
+
+<footer>
+  レート: <a href="https://frankfurter.dev/" target="_blank" rel="noopener">Frankfurter API</a>（欧州中央銀行 ECB の参照レート。営業日ごとに1回更新、リアルタイムではありません）。
+  移動平均は営業日ベースで計算しています。
+  ニュース: Bing ニュース RSS（<a href="https://rss2json.com/" target="_blank" rel="noopener">rss2json</a> 経由で取得）。掲載日時は配信元の RSS に基づく目安です。各記事の著作権は配信元に帰属します。
+</footer>
+
+<script>
+const API = 'https://api.frankfurter.dev/v1';
+const CURRENCIES = [
+  { code: 'USD', name: '米ドル',       color: '#3b82f6' },
+  { code: 'EUR', name: 'ユーロ',       color: '#f59e0b' },
+  { code: 'GBP', name: '英ポンド',     color: '#10b981' },
+  { code: 'AUD', name: '豪ドル',       color: '#ef4444' },
+  { code: 'CAD', name: 'カナダドル',   color: '#a855f7' },
+  { code: 'CHF', name: 'スイスフラン', color: '#ec4899' },
+  { code: 'CNY', name: '人民元',       color: '#14b8a6' },
+  { code: 'KRW', name: '韓国ウォン',   color: '#84cc16', unit: 100 },
+];
+const PERIODS = [ ['1M', 30], ['3M', 91], ['6M', 182], ['1Y', 365], ['5Y', 1826] ];
+const MA_SPANS = [25, 75];
+const MA_WARMUP_DAYS = 120; // 75営業日ぶんを確保するための余分な暦日
+const NEWS_INTERVAL = 5 * 60 * 1000;
+const RATES_INTERVAL = 30 * 60 * 1000;
+
+// 設定は localStorage に保存
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('fx:' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('fx:' + k, JSON.stringify(v)); } catch {} },
+};
+
+// 通貨名（日本語名がないものは API の英語名、それもなければコード）
+const JP_NAMES = {
+  JPY: '日本円', USD: '米ドル', EUR: 'ユーロ', GBP: '英ポンド', AUD: '豪ドル', CAD: 'カナダドル', CHF: 'スイスフラン',
+  CNY: '人民元', KRW: '韓国ウォン', NZD: 'NZドル', HKD: '香港ドル', SGD: 'シンガポールドル', SEK: 'スウェーデンクローナ',
+  NOK: 'ノルウェークローネ', DKK: 'デンマーククローネ', MXN: 'メキシコペソ', ZAR: '南アフリカランド', TRY: 'トルコリラ',
+  INR: 'インドルピー', BRL: 'ブラジルレアル', THB: 'タイバーツ', PLN: 'ポーランドズロチ', IDR: 'インドネシアルピア',
+  PHP: 'フィリピンペソ', MYR: 'マレーシアリンギット', CZK: 'チェココルナ', HUF: 'ハンガリーフォリント',
+  ILS: 'イスラエルシェケル', ISK: 'アイスランドクローナ', RON: 'ルーマニアレウ', BGN: 'ブルガリアレフ',
+};
+let apiNames = {};
+const curName = code => JP_NAMES[code] || apiNames[code] || code;
+
+// 通貨ペア "BASE/QUOTE"。対円カードの KRW だけ 100 単位で表示
+const pairOf = key => {
+  const [base, quote] = key.split('/');
+  const c = quote === 'JPY' && CURRENCIES.find(x => x.code === base);
+  return { key, base, quote, unit: (c && c.unit) || 1 };
+};
+const pairLabel = p => `${p.unit > 1 ? p.unit : ''}${p.base}/${p.quote}`;
+const digitsFor = v => v < 10 ? 4 : 2;
+
+const state = {
+  pair: 'USD/JPY',
+  watch: store.get('watch', ['EUR/USD', 'GBP/USD', 'AUD/USD']),
+  // { id, pair, op: '>=' | '<=', target, status: 'waiting' | 'hit', hitDate, hitRate }
+  alerts: store.get('alerts', []),
+  days: 91,
+  mode: 'single',
+  ma: store.get('ma', true),
+  compare: store.get('compare', ['USD', 'EUR', 'GBP']),
+  auto: store.get('auto', true),
+  last: { rates: 0, news: 0 },
+};
+let chart;
+
+const $ = id => document.getElementById(id);
+const ymd = d => d.toISOString().slice(0, 10);
+const daysAgo = n => { const d = new Date(); d.setDate(d.getDate() - n); return d; };
+const fmt = (v, d = 2) => v.toLocaleString('ja-JP', { minimumFractionDigits: d, maximumFractionDigits: d });
+const hhmm = t => new Date(t).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const cssVar = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const unitLabel = c => `${c.unit || ''}${c.code}/JPY`;
+
+async function getJSON(url, timeoutMs = 15000) {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const r = await fetch(url, { signal: ctrl.signal });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return await r.json();
+  } catch (e) {
+    throw e.name === 'AbortError' ? new Error('タイムアウト') : e;
+  } finally { clearTimeout(t); }
+}
+
+/* ---------- レート一覧 ---------- */
+// state.rates.last / prev は「1円あたりの各通貨」（JPY = 1）。クロスレート = r[quote] / r[base]
+function cross(p, which) {
+  const r = state.rates?.[which];
+  if (!r || !(p.base in r) || !(p.quote in r)) return NaN;
+  return p.unit * r[p.quote] / r[p.base];
+}
+
+function rateCardBody(p, title) {
+  const now = cross(p, 'last'), before = cross(p, 'prev');
+  if (isNaN(now)) return `<div class="pair">${esc(title)}</div><div class="val">—</div><div class="chg">レートなし</div>`;
+  const diff = now - before, pct = diff / before * 100;
+  const cls = diff > 0 ? 'up' : diff < 0 ? 'down' : '';
+  const sign = diff > 0 ? '+' : '';
+  const dg = digitsFor(now);
+  return `<div class="pair">${esc(title)}</div>
+    <div class="val">${fmt(now, dg)}</div>
+    <div class="chg ${cls}">${sign}${fmt(diff, dg)}（${sign}${fmt(pct)}%）</div>`;
+}
+
+function selectPair(key) {
+  state.pair = key; state.mode = 'single'; $('pair').value = key; syncUI(); loadChart();
+}
+
+function renderRateGrid() {
+  const grid = $('rate-grid');
+  grid.innerHTML = CURRENCIES.map(c => {
+    const p = pairOf(`${c.code}/JPY`);
+    return `<button class="rate" data-key="${p.key}">${rateCardBody(p, `${pairLabel(p)}・${c.name}`)}</button>`;
+  }).join('');
+  grid.querySelectorAll('.rate').forEach(b => b.onclick = () => selectPair(b.dataset.key));
+  markCards();
+}
+
+async function loadRates() {
+  const grid = $('rate-grid');
+  try {
+    // 直近2営業日を取るため10日分を、全通貨まとめて base=JPY で取得
+    const data = await getJSON(`${API}/${ymd(daysAgo(10))}..?base=JPY`);
+    const dates = Object.keys(data.rates).sort();
+    const last = dates.at(-1), prev = dates.at(-2);
+    state.rates = { date: last, last: { ...data.rates[last], JPY: 1 }, prev: { ...data.rates[prev], JPY: 1 } };
+    $('asof').textContent = `レート基準日: ${last}（ECB 参照レート）`;
+    renderRateGrid();
+    fillWatchSelects();
+    renderWatch();
+    // 換算用：1通貨あたりの円
+    state.yen = { JPY: 1 };
+    CURRENCIES.forEach(c => state.yen[c.code] = 1 / state.rates.last[c.code]);
+    state.rateDate = last;
+    renderConverter();
+    checkAlerts();
+    renderAlerts();
+    if (!$('alert-target').value) prefillAlertTarget();
+    state.last.rates = Date.now();
+    $('rates-stamp').textContent = `最終取得 ${hhmm(state.last.rates)}`;
+    syncUI();
+  } catch (e) {
+    // 既に表示中のレートがあれば残し、取得時刻の横にエラーだけ出す
+    if (grid.querySelector('.rate')) {
+      $('rates-stamp').innerHTML = `最終取得 ${hhmm(state.last.rates)}・<span class="err">更新失敗（${esc(e.message)}）</span>`;
+    } else {
+      grid.innerHTML = $('watch-grid').innerHTML = `<div class="msg err">レートを取得できませんでした（${esc(e.message)}）</div>`;
+      $('asof').textContent = '';
+    }
+  }
+}
+
+/* ---------- UI 状態の反映 ---------- */
+function syncUI() {
+  document.querySelectorAll('.rate').forEach(b => b.classList.toggle('active', state.mode === 'single' && b.dataset.key === state.pair));
+  document.querySelectorAll('#periods .btn').forEach(b => b.classList.toggle('active', +b.dataset.days === state.days));
+  document.querySelectorAll('#modes .btn').forEach(b => b.classList.toggle('active', b.dataset.mode === state.mode));
+  const single = state.mode === 'single';
+  $('pair').hidden = !single;
+  $('ma-wrap').hidden = !single;
+  $('compare-picks').hidden = single;
+  $('ma').checked = state.ma;
+  document.querySelectorAll('#compare-picks input').forEach(i => i.checked = state.compare.includes(i.value));
+}
+
+/* ---------- チャート ---------- */
+// 単純移動平均（データが span 個そろうまでは null）
+function sma(vals, span) {
+  const out = new Array(vals.length).fill(null);
+  let sum = 0;
+  vals.forEach((v, i) => {
+    sum += v;
+    if (i >= span) sum -= vals[i - span];
+    if (i >= span - 1) out[i] = sum / span;
+  });
+  return out;
+}
+
+function drawChart(labels, datasets, { yFmt, tooltipLabel, legend }) {
+  const muted = cssVar('--muted'), line = cssVar('--line');
+  if (chart) chart.destroy();
+  chart = new Chart($('chart'), {
+    type: 'line',
+    data: { labels, datasets },
+    options: {
+      responsive: true, maintainAspectRatio: false, animation: { duration: 300 },
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { display: legend, labels: { color: muted, boxWidth: 12, boxHeight: 2 } },
+        tooltip: { callbacks: { label: tooltipLabel } },
+      },
+      scales: {
+        x: { ticks: { color: muted, maxTicksLimit: 8, maxRotation: 0 }, grid: { display: false } },
+        y: { ticks: { color: muted, callback: yFmt }, grid: { color: line } },
+      },
+    },
+  });
+}
+
+async function loadChart() {
+  const stats = $('stats');
+  stats.textContent = '読み込み中…';
+  try {
+    if (state.mode === 'single') await loadSingle(); else await loadCompare();
+  } catch (e) {
+    stats.innerHTML = `<span class="err">チャートを取得できませんでした（${esc(e.message)}）</span>`;
+  }
+}
+
+async function loadSingle() {
+  const p = pairOf(state.pair);
+  const start = ymd(daysAgo(state.days));
+  // 移動平均の計算用に、表示期間より前のデータも取る
+  const data = await getJSON(`${API}/${ymd(daysAgo(state.days + MA_WARMUP_DAYS))}..?base=${p.base}&symbols=${p.quote}`);
+  const allDates = Object.keys(data.rates).sort();
+  const allVals = allDates.map(d => data.rates[d][p.quote] * p.unit);
+  const from = allDates.findIndex(d => d >= start);
+  if (from < 0) throw new Error('この期間のデータがありません');
+  const dates = allDates.slice(from), vals = allVals.slice(from);
+  const digits = digitsFor(vals.at(-1));
+  const accent = cssVar('--accent');
+  const label = pairLabel(p);
+  const suffix = p.quote === 'JPY' ? '円' : p.quote;
+
+  const datasets = [{
+    label, data: vals, borderColor: accent, borderWidth: 2, pointRadius: 0, pointHoverRadius: 4, tension: 0.15,
+    fill: true, backgroundColor: ctx => {
+      const { chartArea, ctx: c } = ctx.chart;
+      if (!chartArea) return 'transparent';
+      const g = c.createLinearGradient(0, chartArea.top, 0, chartArea.bottom);
+      g.addColorStop(0, accent + '33'); g.addColorStop(1, accent + '00');
+      return g;
+    },
+  }];
+  if (state.ma) {
+    MA_SPANS.forEach((span, i) => datasets.push({
+      label: `${span}日移動平均`, data: sma(allVals, span).slice(from),
+      borderColor: cssVar(i ? '--ma2' : '--ma1'), borderWidth: 1.5, borderDash: [5, 3],
+      pointRadius: 0, pointHoverRadius: 0, tension: 0.15, fill: false, spanGaps: true,
+    }));
+  }
+  drawChart(dates, datasets, {
+    legend: state.ma,
+    yFmt: v => fmt(v, digits),
+    tooltipLabel: c => c.parsed.y == null ? null : `${c.dataset.label}: ${fmt(c.parsed.y, digits)} ${suffix}`,
+  });
+
+  const first = vals[0], last = vals.at(-1);
+  const chg = last - first, pct = chg / first * 100;
+  const cls = chg > 0 ? 'up' : chg < 0 ? 'down' : '';
+  const sign = chg > 0 ? '+' : '';
+  let maInfo = '';
+  if (state.ma) {
+    const m = MA_SPANS.map(s => sma(allVals, s).at(-1));
+    maInfo = MA_SPANS.map((s, i) => `<span>${s}日MA: <b>${m[i] == null ? '—' : fmt(m[i], digits)}</b></span>`).join('');
+  }
+  $('stats').innerHTML = `
+    <span>期間: <b>${dates[0]} 〜 ${dates.at(-1)}</b></span>
+    <span>高値: <b>${fmt(Math.max(...vals), digits)}</b></span>
+    <span>安値: <b>${fmt(Math.min(...vals), digits)}</b></span>
+    <span>期間変化: <b class="${cls}">${sign}${fmt(chg, digits)}（${sign}${fmt(pct)}%）</b></span>${maInfo}`;
+}
+
+async function loadCompare() {
+  const picks = CURRENCIES.filter(c => state.compare.includes(c.code));
+  if (!picks.length) {
+    if (chart) { chart.destroy(); chart = null; }
+    $('stats').innerHTML = '<span>比較する通貨を1つ以上選んでください。</span>';
+    return;
+  }
+  // base=JPY で一括取得し、逆数（1外貨あたり円）にしてから期間の始まりを 100 に正規化
+  const data = await getJSON(`${API}/${ymd(daysAgo(state.days))}..?base=JPY&symbols=${picks.map(c => c.code).join(',')}`);
+  const dates = Object.keys(data.rates).sort();
+  const results = [];
+  const datasets = picks.map(c => {
+    const yen = dates.map(d => 1 / data.rates[d][c.code]);
+    const idx = yen.map(v => v / yen[0] * 100);
+    results.push({ c, pct: idx.at(-1) - 100 });
+    return {
+      label: unitLabel(c), data: idx, borderColor: c.color, backgroundColor: c.color,
+      borderWidth: 2, pointRadius: 0, pointHoverRadius: 4, tension: 0.15, fill: false,
+    };
+  });
+  drawChart(dates, datasets, {
+    legend: true,
+    yFmt: v => fmt(v, 1),
+    tooltipLabel: c => `${c.dataset.label}: ${fmt(c.parsed.y, 2)}（${c.parsed.y >= 100 ? '+' : ''}${fmt(c.parsed.y - 100)}%）`,
+  });
+  results.sort((a, b) => b.pct - a.pct);
+  $('stats').innerHTML = `<span>期間: <b>${dates[0]} 〜 ${dates.at(-1)}</b>（始点 = 100）</span>` +
+    results.map(({ c, pct }) => {
+      const cls = pct > 0 ? 'up' : pct < 0 ? 'down' : '';
+      return `<span>${c.code}: <b class="${cls}">${pct > 0 ? '+' : ''}${fmt(pct)}%</b></span>`;
+    }).join('');
+}
+
+/* ---------- ニュース ---------- */
+const newsFeeds = q => [
+  `https://www.bing.com/news/search?q=${encodeURIComponent(q)}&format=rss&setlang=ja&cc=JP`,
+  `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=ja&gl=JP&ceid=JP:ja`,
+];
+
+// Bing のリダイレクト URL から元記事の URL を取り出す
+function realLink(link) {
+  try {
+    const u = new URL(link);
+    if (u.hostname.endsWith('bing.com') && u.searchParams.get('url')) return u.searchParams.get('url');
+  } catch {}
+  return link;
+}
+
+// 重複判定用にタイトルを正規化（全角半角・末尾の配信元表記・記号や空白を除去）
+function titleKey(t) {
+  return String(t || '').normalize('NFKC').toLowerCase()
+    .replace(/\s*[-|｜–—]\s*[^-|｜–—]{1,30}$/, '')   // 「… - 配信元」
+    .replace(/[（(【\[][^）)】\]]{1,20}[）)】\]]\s*$/, '') // 末尾の（配信元）
+    .replace(/[\s\p{P}\p{S}]/gu, '');
+}
+
+function dedupe(items) {
+  const seenUrl = new Set(), seenTitle = new Set();
+  return items.filter(it => {
+    const url = it.url.replace(/[?#].*$/, '').replace(/\/$/, '');
+    const key = titleKey(it.title);
+    if (seenUrl.has(url) || (key && seenTitle.has(key))) return false;
+    seenUrl.add(url); if (key) seenTitle.add(key);
+    return true;
+  });
+}
+
+function relTime(ms) {
+  if (!ms) return '';
+  const m = Math.round((Date.now() - ms) / 60000);
+  if (m < 1) return 'たった今';
+  if (m < 60) return `${m}分前`;
+  if (m < 60 * 24) return `${Math.round(m / 60)}時間前`;
+  return new Date(ms).toLocaleDateString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+function renderNews(items) {
+  $('news').innerHTML = items.map(it => {
+    let host = '';
+    try { host = new URL(it.url).hostname.replace(/^www\./, ''); } catch {}
+    return `<li>
+      <a href="${esc(it.url)}" target="_blank" rel="noopener noreferrer">${esc(it.title)}</a>
+      <div class="meta">${esc(relTime(it.time))}${host ? '・' + esc(host) : ''}</div>
+      ${it.desc && it.desc !== it.title ? `<p>${esc(it.desc)}</p>` : ''}
+    </li>`;
+  }).join('');
+}
+
+async function fetchNews(q) {
+  let lastErr;
+  for (const feed of newsFeeds(q)) {
+    try {
+      const j = await getJSON(`https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(feed)}`);
+      if (j.status !== 'ok' || !j.items?.length) throw new Error(j.message || '記事がありません');
+      const items = j.items.map(it => ({
+        title: it.title,
+        url: realLink(it.link),
+        time: Date.parse(String(it.pubDate).replace(' ', 'T') + 'Z') || 0, // rss2json の pubDate は UTC
+        desc: (it.description || '').replace(/<[^>]*>/g, '').trim(),
+      }));
+      return dedupe(items.sort((a, b) => b.time - a.time));
+    } catch (e) { lastErr = e; }
+  }
+  throw lastErr;
+}
+
+let newsReq = 0;
+async function loadNews() {
+  const q = $('news-q').value;
+  const req = ++newsReq;
+  const cacheKey = 'news:' + q;
+  const cached = store.get(cacheKey, null);
+  const notice = $('news-notice');
+  // キャッシュがあれば先に表示しておき、取得できたら差し替える
+  if (cached) renderNews(cached.items);
+  else $('news').innerHTML = '<li class="msg">ニュースを取得中…</li>';
+  notice.hidden = true;
+  try {
+    const items = await fetchNews(q);
+    if (req !== newsReq) return; // 途中で検索語が変わった
+    store.set(cacheKey, { at: Date.now(), items });
+    renderNews(items);
+    state.last.news = Date.now();
+    $('news-stamp').textContent = `最終取得 ${hhmm(state.last.news)}`;
+  } catch (e) {
+    if (req !== newsReq) return;
+    state.last.news = Date.now(); // 失敗時も次の自動更新までは再試行しない
+    if (cached) {
+      notice.hidden = false;
+      notice.textContent = `最新の取得に失敗したため、キャッシュ（取得: ${relTime(cached.at)}）を表示しています（${e.message}）。`;
+      $('news-stamp').textContent = `キャッシュ ${hhmm(cached.at)}`;
+    } else {
+      $('news').innerHTML = `<li class="msg err">ニュースを取得できませんでした（${esc(e.message)}）。時間をおいて「更新」を押してください。</li>`;
+      $('news-stamp').textContent = '';
+    }
+  }
+}
+
+/* ---------- 通貨換算 ---------- */
+const CONV_CODES = [{ code: 'JPY', name: '日本円' }, ...CURRENCIES];
+const convDigits = code => (code === 'JPY' || code === 'KRW') ? 0 : 2;
+const fmtMoney = (v, code) => v.toLocaleString('ja-JP', { maximumFractionDigits: convDigits(code), minimumFractionDigits: convDigits(code) });
+// 1 単位あたりのレート表示用：小さい値は桁を増やす
+const fmtRate = v => v.toLocaleString('ja-JP', { maximumSignificantDigits: 6, minimumSignificantDigits: 4 });
+
+function parseAmount(s) {
+  const v = Number(String(s).normalize('NFKC').replace(/[,\s]/g, ''));
+  return Number.isFinite(v) && v >= 0 ? v : NaN;
+}
+
+function renderConverter() {
+  const from = $('conv-from').value, to = $('conv-to').value;
+  const amount = parseAmount($('conv-amount').value);
+  store.set('conv', { amount: $('conv-amount').value, from, to });
+  if (!state.yen) { $('conv-result').textContent = 'レート取得待ち…'; return; }
+  if (isNaN(amount)) {
+    $('conv-result').innerHTML = '<span class="err">金額を数値で入力してください</span>';
+    $('conv-rate').textContent = ''; $('conv-all').innerHTML = '';
+    return;
+  }
+  const conv = (v, a, b) => v * state.yen[a] / state.yen[b];
+  $('conv-result').textContent = `${fmtMoney(amount, from)} ${from} = ${fmtMoney(conv(amount, from, to), to)} ${to}`;
+  // 値が 1 以上になる向き（例: 1 USD = 161 JPY）を先に表示
+  const [hi, lo] = conv(1, from, to) >= 1 ? [from, to] : [to, from];
+  $('conv-rate').textContent = from === to ? '' :
+    `1 ${hi} = ${fmtRate(conv(1, hi, lo))} ${lo} ／ 1 ${lo} = ${fmtRate(conv(1, lo, hi))} ${hi}（基準日 ${state.rateDate}）`;
+  $('conv-all').innerHTML = CONV_CODES.filter(c => c.code !== from).map(c =>
+    `<span>${c.name}: <b>${fmtMoney(conv(amount, from, c.code), c.code)}</b> ${c.code}</span>`).join('');
+}
+
+/* ---------- ウォッチリスト ---------- */
+function saveWatch() { store.set('watch', state.watch); buildPairSelect(); }
+
+// 追加フォームの通貨選択肢（レート取得後に1回だけ作る）
+function fillWatchSelects() {
+  if ($('watch-base').options.length) return;
+  const codes = Object.keys(state.rates.last).sort();
+  const opts = codes.map(c => `<option value="${c}">${c}（${esc(curName(c))}）</option>`).join('');
+  $('watch-base').innerHTML = opts; $('watch-quote').innerHTML = opts;
+  $('watch-base').value = 'EUR'; $('watch-quote').value = 'USD';
+}
+
+function renderWatch() {
+  const grid = $('watch-grid');
+  if (!state.rates) return;
+  if (!state.watch.length) { grid.innerHTML = '<div class="msg">通貨ペアを追加してください。</div>'; return; }
+  const n = state.watch.length;
+  grid.innerHTML = state.watch.map((key, i) => {
+    const p = pairOf(key);
+    return `<div class="rate watch" data-key="${esc(key)}">
+      <button class="watch-main" title="${esc(curName(p.base))} / ${esc(curName(p.quote))}">${rateCardBody(p, `${pairLabel(p)}・${curName(p.base)}/${curName(p.quote)}`)}</button>
+      <div class="watch-tools">
+        <button data-act="left" ${i === 0 ? 'disabled' : ''} aria-label="${esc(key)} を前へ">◀</button>
+        <button data-act="right" ${i === n - 1 ? 'disabled' : ''} aria-label="${esc(key)} を後ろへ">▶</button>
+        <button data-act="del" aria-label="${esc(key)} を削除">×</button>
+      </div>
+    </div>`;
+  }).join('');
+  grid.querySelectorAll('.rate.watch').forEach(card => {
+    const key = card.dataset.key;
+    card.querySelector('.watch-main').onclick = () => selectPair(key);
+    card.querySelectorAll('.watch-tools button').forEach(b => b.onclick = () => {
+      const i = state.watch.indexOf(key);
+      if (b.dataset.act === 'del') {
+        state.watch.splice(i, 1);
+      } else {
+        const j = b.dataset.act === 'left' ? i - 1 : i + 1;
+        [state.watch[i], state.watch[j]] = [state.watch[j], state.watch[i]];
+      }
+      saveWatch(); renderWatch();
+      // 表示中のペアを消したら USD/JPY に戻す
+      if (b.dataset.act === 'del' && state.pair === key && !key.endsWith('/JPY')) selectPair('USD/JPY');
+      else syncUI();
+    });
+  });
+  markCards();
+  syncUI();
+}
+
+function addWatch() {
+  const base = $('watch-base').value, quote = $('watch-quote').value, key = `${base}/${quote}`;
+  const msg = $('watch-msg');
+  if (!base || !quote) return;
+  if (base === quote) { msg.textContent = '同じ通貨どうしは追加できません'; return; }
+  if (state.watch.includes(key)) { msg.textContent = `${key} は登録済みです`; return; }
+  msg.textContent = '';
+  state.watch.push(key);
+  saveWatch(); renderWatch();
+}
+
+// チャートの通貨ペア選択欄：対円 + ウォッチリスト
+function buildPairSelect() {
+  const jpy = CURRENCIES.map(c => {
+    const p = pairOf(`${c.code}/JPY`);
+    return `<option value="${p.key}">${pairLabel(p)}（${c.name}）</option>`;
+  }).join('');
+  const watch = state.watch.filter(k => !CURRENCIES.some(c => `${c.code}/JPY` === k)) // 対円と重複するものは除く
+    .map(k => { const p = pairOf(k); return `<option value="${esc(k)}">${esc(k)}（${esc(curName(p.base))}/${esc(curName(p.quote))}）</option>`; }).join('');
+  const html = `<optgroup label="対円">${jpy}</optgroup>` + (watch ? `<optgroup label="ウォッチリスト">${watch}</optgroup>` : '');
+  $('pair').innerHTML = html;
+  $('pair').value = state.pair;
+  // アラートの通貨ペア欄も同じ選択肢（選択中のペアは維持）
+  const prev = $('alert-pair').value;
+  $('alert-pair').innerHTML = html;
+  if (prev && [...$('alert-pair').options].some(o => o.value === prev)) $('alert-pair').value = prev;
+}
+
+/* ---------- レートアラート ---------- */
+const OP_LABEL = { '>=': '以上', '<=': '以下' };
+const isMet = (a, v) => a.op === '>=' ? v >= a.target : v <= a.target;
+const saveAlerts = () => store.set('alerts', state.alerts);
+
+// 待機中のアラートを判定し、達成したものは 1 回だけ知らせる
+function checkAlerts() {
+  const hits = [];
+  state.alerts.forEach(a => {
+    if (a.status !== 'waiting') return;
+    const v = cross(pairOf(a.pair), 'last');
+    if (isNaN(v) || !isMet(a, v)) return;
+    Object.assign(a, { status: 'hit', hitDate: state.rates.date, hitRate: v });
+    hits.push(a);
+  });
+  if (!hits.length) return;
+  saveAlerts();
+  const lines = hits.map(a => {
+    const p = pairOf(a.pair), dg = digitsFor(a.target);
+    return `${pairLabel(p)} が ${fmt(a.target, dg)} ${OP_LABEL[a.op]}になりました（${fmt(a.hitRate, dg)}、基準日 ${a.hitDate}）`;
+  });
+  $('alert-banner-list').innerHTML += lines.map(l => `<li>${esc(l)}</li>`).join('');
+  $('alert-banner').hidden = false;
+  if ('Notification' in window && Notification.permission === 'granted') {
+    lines.forEach(body => { try { new Notification('為替レートアラート', { body }); } catch {} });
+  }
+}
+
+function renderAlerts() {
+  const box = $('alert-list');
+  if (!state.alerts.length) { box.innerHTML = '<div class="msg">アラートはまだありません。</div>'; markCards(); return; }
+  box.innerHTML = `<table class="alert-list">
+    <thead><tr><th>ペア</th><th>条件</th><th>現在値</th><th>目標まで</th><th>状態</th><th></th></tr></thead>
+    <tbody>${state.alerts.map(a => {
+      const p = pairOf(a.pair), v = cross(p, 'last'), dg = digitsFor(a.target);
+      const dist = isNaN(v) ? '—' : `${a.target >= v ? '+' : ''}${fmt((a.target - v) / v * 100)}%`;
+      const st = a.status === 'hit'
+        ? `<span class="badge hit">達成 ${esc(a.hitDate)}（${fmt(a.hitRate, dg)}）</span>`
+        : '<span class="badge">待機中</span>';
+      return `<tr class="${a.status === 'hit' ? 'hit' : ''}">
+        <td data-label="ペア"><b>${esc(pairLabel(p))}</b></td>
+        <td data-label="条件">${fmt(a.target, dg)} ${OP_LABEL[a.op]}</td>
+        <td data-label="現在値">${isNaN(v) ? '—' : fmt(v, dg)}</td>
+        <td data-label="目標まで">${a.status === 'hit' ? '—' : dist}</td>
+        <td data-label="状態">${st}</td>
+        <td class="ops">
+          ${a.status === 'hit' ? `<button class="btn" data-act="rearm" data-id="${a.id}">再設定</button>` : ''}
+          <button class="btn" data-act="del" data-id="${a.id}" aria-label="${esc(pairLabel(p))} のアラートを削除">削除</button>
+        </td>
+      </tr>`;
+    }).join('')}</tbody></table>`;
+  box.querySelectorAll('button[data-act]').forEach(b => b.onclick = () => {
+    const a = state.alerts.find(x => x.id === +b.dataset.id);
+    if (!a) return;
+    if (b.dataset.act === 'del') {
+      state.alerts = state.alerts.filter(x => x !== a);
+      $('alert-msg').textContent = '';
+    } else {
+      // 今も条件を満たしているなら、待機中に戻すとすぐ再達成するので戻さない
+      const v = cross(pairOf(a.pair), 'last');
+      if (!isNaN(v) && isMet(a, v)) { $('alert-msg').textContent = '現在のレートも条件を満たしているため再設定できません。新しい目標で追加してください。'; return; }
+      Object.assign(a, { status: 'waiting', hitDate: null, hitRate: null });
+      $('alert-msg').textContent = '';
+    }
+    saveAlerts(); renderAlerts();
+  });
+  markCards();
+}
+
+function addAlert() {
+  const msg = $('alert-msg');
+  const pair = $('alert-pair').value, op = $('alert-op').value;
+  const target = parseAmount($('alert-target').value);
+  if (!pair) return;
+  if (isNaN(target) || target <= 0) { msg.textContent = '目標レートを正の数値で入力してください'; return; }
+  const v = cross(pairOf(pair), 'last');
+  if (!isNaN(v) && isMet({ op, target }, v)) {
+    msg.textContent = `現在値 ${fmt(v, digitsFor(v))} で既に条件を満たしているため追加しません`;
+    return;
+  }
+  if (state.alerts.some(a => a.pair === pair && a.op === op && a.target === target && a.status === 'waiting')) {
+    msg.textContent = '同じアラートが登録済みです'; return;
+  }
+  msg.textContent = '';
+  state.alerts.push({ id: Date.now(), pair, op, target, status: 'waiting', hitDate: null, hitRate: null });
+  saveAlerts(); renderAlerts();
+}
+
+// 目標レート欄に現在値を入れる
+function prefillAlertTarget() {
+  const v = cross(pairOf($('alert-pair').value), 'last');
+  $('alert-target').value = isNaN(v) ? '' : v.toFixed(digitsFor(v));
+  $('alert-msg').textContent = '';
+}
+
+// カードに 🔔（待機中）/ 強調（達成済み）を付ける
+function markCards() {
+  document.querySelectorAll('.rate[data-key]').forEach(card => {
+    const mine = state.alerts.filter(a => a.pair === card.dataset.key);
+    card.classList.toggle('alert-hit', mine.some(a => a.status === 'hit'));
+    const label = card.querySelector('.pair');
+    if (!label) return;
+    label.querySelector('.bell')?.remove();
+    const waiting = mine.filter(a => a.status === 'waiting').length;
+    if (waiting) label.insertAdjacentHTML('beforeend', `<span class="bell" title="待機中のアラート ${waiting} 件">🔔</span>`);
+  });
+}
+
+function syncPermButton() {
+  $('alert-perm').hidden = !('Notification' in window) || Notification.permission !== 'default';
+}
+
+/* ---------- 自動更新 ---------- */
+// 30秒ごとに期限切れかを確認し、タブが非表示の間は何もしない
+function autoTick() {
+  if (!state.auto || document.hidden) return;
+  const now = Date.now();
+  if (state.last.news && now - state.last.news >= NEWS_INTERVAL) loadNews();
+  if (state.last.rates && now - state.last.rates >= RATES_INTERVAL) { loadRates(); loadChart(); }
+}
+setInterval(autoTick, 30 * 1000);
+document.addEventListener('visibilitychange', autoTick); // タブに戻ったら期限切れ分を即更新
+
+/* ---------- 初期化 ---------- */
+/* ---------- テーマ（自動 / ライト / ダーク） ---------- */
+{
+  const mq = matchMedia('(prefers-color-scheme: dark)');
+  let pref = store.get('theme', 'auto');
+  const apply = () => {
+    const theme = pref === 'auto' ? (mq.matches ? 'dark' : 'light') : pref;
+    const changed = document.documentElement.dataset.theme !== theme;
+    document.documentElement.dataset.theme = theme;
+    // ブラウザやホーム画面アプリのバーの色もテーマに合わせる
+    $('theme-color').content = theme === 'dark' ? '#0f1218' : '#f5f6f8';
+    document.querySelectorAll('#theme .btn').forEach(b => {
+      const on = b.dataset.themePref === pref;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+    // チャートは配色を描画時に読むので、テーマが変わったら描き直す
+    if (changed && chart) loadChart();
+  };
+  document.querySelectorAll('#theme .btn').forEach(b => b.onclick = () => {
+    pref = b.dataset.themePref; store.set('theme', pref); apply();
+  });
+  mq.addEventListener('change', () => { if (pref === 'auto') apply(); });
+  apply();
+}
+
+/* ---------- PWA（ホーム画面に追加・オフライン） ---------- */
+{
+  // Service Worker は https か localhost のときだけ使える。対象はこのダッシュボードの URL だけに限定
+  if ('serviceWorker' in navigator && window.isSecureContext) {
+    navigator.serviceWorker.register('fx-sw.js', { scope: './fx-dashboard' }).catch(() => {});
+  }
+  // Chrome / Edge のインストール案内（iPhone の Safari は共有メニューの「ホーム画面に追加」を使う）
+  let installEvent = null;
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvent = e; $('install').hidden = false; });
+  window.addEventListener('appinstalled', () => { installEvent = null; $('install').hidden = true; });
+  $('install').onclick = async () => {
+    if (!installEvent) return;
+    installEvent.prompt();
+    await installEvent.userChoice.catch(() => {});
+    installEvent = null; $('install').hidden = true;
+  };
+  // オフライン表示。つながったら最新データを取り直す
+  const syncOnline = () => { $('offline').hidden = navigator.onLine; };
+  window.addEventListener('offline', syncOnline);
+  window.addEventListener('online', () => { syncOnline(); loadRates(); loadChart(); loadNews(); });
+  syncOnline();
+}
+
+/* ---------- セクションの折りたたみ ---------- */
+{
+  const sections = [...document.querySelectorAll('section[data-sec]')];
+  const collapsed = new Set(store.get('collapsed', []));
+  const apply = sec => {
+    const isCol = collapsed.has(sec.dataset.sec);
+    sec.classList.toggle('collapsed', isCol);
+    const btn = sec.querySelector('.sec-toggle');
+    btn.setAttribute('aria-expanded', String(!isCol));
+    // たたんでいる間に描き直したチャートは大きさ 0 になっているので、開いたら合わせ直す
+    if (!isCol && sec.dataset.sec === 'chart' && chart) requestAnimationFrame(() => chart?.resize());
+  };
+  const save = () => store.set('collapsed', [...collapsed]);
+  sections.forEach(sec => {
+    sec.querySelector('.sec-toggle').onclick = () => {
+      const id = sec.dataset.sec;
+      collapsed.has(id) ? collapsed.delete(id) : collapsed.add(id);
+      apply(sec); save();
+    };
+    apply(sec);
+  });
+  $('expand-all').onclick = () => { collapsed.clear(); sections.forEach(apply); save(); };
+  $('collapse-all').onclick = () => { sections.forEach(s => collapsed.add(s.dataset.sec)); sections.forEach(apply); save(); };
+}
+
+buildPairSelect();
+$('alert-pair').onchange = prefillAlertTarget;
+$('alert-op').onchange = () => $('alert-msg').textContent = '';
+$('alert-add').onclick = addAlert;
+$('alert-target').onkeydown = e => { if (e.key === 'Enter') addAlert(); };
+$('alert-banner-close').onclick = () => { $('alert-banner').hidden = true; $('alert-banner-list').innerHTML = ''; };
+$('alert-perm').onclick = async () => { try { await Notification.requestPermission(); } catch {} syncPermButton(); };
+syncPermButton();
+renderAlerts();
+$('watch-add').onclick = addWatch;
+['watch-base', 'watch-quote'].forEach(id => $(id).onchange = () => $('watch-msg').textContent = '');
+// 英語の通貨名（日本語名がない通貨用）。失敗してもコード表示で動く
+getJSON(`${API}/currencies`).then(n => {
+  apiNames = n;
+  // レート取得が先に終わっていたら、名前付きで作り直す
+  if (state.rates) { $('watch-base').innerHTML = ''; fillWatchSelects(); renderWatch(); buildPairSelect(); }
+}).catch(() => {});
+$('pair').onchange = e => { state.pair = e.target.value; syncUI(); loadChart(); };
+$('periods').innerHTML = PERIODS.map(([l, d]) => `<button class="btn" data-days="${d}">${l}</button>`).join('');
+document.querySelectorAll('#periods .btn').forEach(b => b.onclick = () => { state.days = +b.dataset.days; syncUI(); loadChart(); });
+document.querySelectorAll('#modes .btn').forEach(b => b.onclick = () => { state.mode = b.dataset.mode; syncUI(); loadChart(); });
+$('ma').onchange = e => { state.ma = e.target.checked; store.set('ma', state.ma); loadChart(); };
+$('compare-picks').innerHTML = CURRENCIES.map(c =>
+  `<label class="toggle"><input type="checkbox" value="${c.code}"><span class="sw" style="background:${c.color}"></span>${c.code}</label>`).join('');
+document.querySelectorAll('#compare-picks input').forEach(i => i.onchange = () => {
+  state.compare = [...document.querySelectorAll('#compare-picks input:checked')].map(x => x.value);
+  store.set('compare', state.compare);
+  loadChart();
+});
+{
+  const opts = CONV_CODES.map(c => `<option value="${c.code}">${c.code}（${c.name}）</option>`).join('');
+  $('conv-from').innerHTML = opts; $('conv-to').innerHTML = opts;
+  const saved = store.get('conv', { amount: '10,000', from: 'JPY', to: 'USD' });
+  $('conv-amount').value = saved.amount;
+  $('conv-from').value = saved.from; $('conv-to').value = saved.to;
+  $('conv-amount').oninput = renderConverter;
+  $('conv-from').onchange = renderConverter;
+  $('conv-to').onchange = renderConverter;
+  $('conv-swap').onclick = () => {
+    [$('conv-from').value, $('conv-to').value] = [$('conv-to').value, $('conv-from').value];
+    renderConverter();
+  };
+  renderConverter();
+}
+$('auto').checked = state.auto;
+$('auto').onchange = e => { state.auto = e.target.checked; store.set('auto', state.auto); autoTick(); };
+$('reload-rates').onclick = () => { loadRates(); loadChart(); };
+$('reload-news').onclick = loadNews;
+$('news-q').onchange = loadNews;
+syncUI();
+
+loadRates();
+loadChart();
+loadNews();
+</script>
+</body>
+</html>
