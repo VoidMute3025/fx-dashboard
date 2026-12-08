@@ -64,7 +64,8 @@ const state = {
 let chart;
 
 const $ = id => document.getElementById(id);
-const ymd = d => d.toISOString().slice(0, 10);
+// 端末のローカル日付（toISOString は UTC なので、日本時間の 0〜9 時は前日になってしまう）
+const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const daysAgo = n => { const d = new Date(); d.setDate(d.getDate() - n); return d; };
 const fmt = (v, d = 2) => v.toLocaleString('ja-JP', { minimumFractionDigits: d, maximumFractionDigits: d });
 const hhmm = t => new Date(t).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
@@ -298,22 +299,29 @@ function download(text, name, type) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+// 切り替えが続いたとき、後から届いた古い応答で表示を上書きしないよう、依頼ごとに番号を振る
+let chartReq = 0;
+const isStale = req => req !== chartReq;
+
 async function loadChart() {
   writeHash();
+  const req = ++chartReq;
   const stats = $('stats');
   stats.textContent = '読み込み中…';
   try {
-    if (state.mode === 'single') await loadSingle(); else await loadCompare();
+    if (state.mode === 'single') await loadSingle(req); else await loadCompare(req);
   } catch (e) {
+    if (isStale(req)) return;
     stats.innerHTML = `<span class="err">チャートを取得できませんでした（${esc(e.message)}）</span>`;
   }
 }
 
-async function loadSingle() {
+async function loadSingle(req) {
   const p = pairOf(state.pair);
   const start = ymd(daysAgo(state.days));
   // 移動平均の計算用に、表示期間より前のデータも取る
   const data = await getJSON(`${API}/${ymd(daysAgo(state.days + MA_WARMUP_DAYS))}..?base=${p.base}&symbols=${p.quote}`);
+  if (isStale(req)) return;
   const allDates = Object.keys(data.rates).sort();
   const allVals = allDates.map(d => data.rates[d][p.quote] * p.unit);
   const from = allDates.findIndex(d => d >= start);
@@ -391,7 +399,7 @@ async function loadSingle() {
     <span>期間変化: <b class="${cls}">${sign}${fmt(chg, digits)}（${sign}${fmt(pct)}%）</b></span>${maInfo}`;
 }
 
-async function loadCompare() {
+async function loadCompare(req) {
   const picks = CURRENCIES.filter(c => state.compare.includes(c.code));
   if (!picks.length) {
     if (chart) { chart.destroy(); chart = null; }
@@ -401,6 +409,7 @@ async function loadCompare() {
   }
   // base=JPY で一括取得し、逆数（1外貨あたり円）にしてから期間の始まりを 100 に正規化
   const data = await getJSON(`${API}/${ymd(daysAgo(state.days))}..?base=JPY&symbols=${picks.map(c => c.code).join(',')}`);
+  if (isStale(req)) return;
   const dates = Object.keys(data.rates).sort();
   const results = [];
   const datasets = picks.map(c => {
@@ -787,9 +796,19 @@ function checkAlerts() {
   renderHistory();
   $('alert-banner-list').innerHTML += lines.map(l => `<li>${esc(l)}</li>`).join('');
   $('alert-banner').hidden = false;
-  if ('Notification' in window && Notification.permission === 'granted') {
-    lines.forEach(body => { try { new Notification('為替レートアラート', { body }); } catch {} });
-  }
+  if ('Notification' in window && Notification.permission === 'granted') lines.forEach(notify);
+}
+
+// Android の Chrome は new Notification() を受け付けない（例外になる）ので、
+// Service Worker があればその showNotification を使い、なければ従来の方法で出す
+async function notify(body) {
+  const title = '為替レートアラート';
+  const opts = { body, icon: 'fx-icons/icon-192.png', badge: 'fx-icons/icon-192.png' };
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    if (reg) { await reg.showNotification(title, opts); return; }
+  } catch {}
+  try { new Notification(title, opts); } catch {}
 }
 
 function renderAlerts() {

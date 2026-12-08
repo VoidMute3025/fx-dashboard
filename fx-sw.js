@@ -1,7 +1,7 @@
 // 為替ダッシュボードの Service Worker
 // ・画面（HTML・マニフェスト・アイコン・Chart.js とプラグイン）: キャッシュを先に返し、裏で最新版に更新
 // ・レートとニュースの API: ネット優先。つながらなければ前回取得したデータを返す
-const VERSION = 'v6';
+const VERSION = 'v7';
 const SHELL_CACHE = `fx-shell-${VERSION}`;
 const DATA_CACHE = 'fx-data-v2'; // 画面の更新で前回のデータが消えないよう、データ側は据え置き
 const LIBS = [
@@ -46,6 +46,18 @@ self.addEventListener('fetch', e => {
   } else if (req.mode === 'navigate' || url.origin === location.origin || LIBS.includes(req.url)) {
     e.respondWith(staleWhileRevalidate(req));
   }
+});
+
+// アラート通知を押したら、開いているダッシュボードを前面に出す（なければ開く）
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil((async () => {
+    const url = new URL('./fx-dashboard.html', self.registration.scope).href;
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const win = wins.find(w => w.url.split('#')[0].split('?')[0] === url);
+    if (win) return win.focus();
+    return self.clients.openWindow(url);
+  })());
 });
 
 const MAX_DATA_ENTRIES = 40;
