@@ -491,6 +491,7 @@ function drawChart(labels, datasets, { yFmt, tooltipLabel, legend }) {
 }
 
 async function loadChart() {
+  writeHash();
   const stats = $('stats');
   stats.textContent = '読み込み中…';
   try {
@@ -829,6 +830,12 @@ function buildPairSelect() {
     .map(k => { const p = pairOf(k); return `<option value="${esc(k)}">${esc(k)}（${esc(curName(p.base))}/${esc(curName(p.quote))}）</option>`; }).join('');
   const html = `<optgroup label="対円">${jpy}</optgroup>` + (watch ? `<optgroup label="ウォッチリスト">${watch}</optgroup>` : '');
   $('pair').innerHTML = html;
+  // URL で指定されたペアが選択肢にないときは、その場だけ追加する
+  if (![...$('pair').options].some(o => o.value === state.pair)) {
+    const p = pairOf(state.pair);
+    $('pair').insertAdjacentHTML('beforeend',
+      `<optgroup label="URL で指定"><option value="${esc(p.key)}">${esc(p.key)}（${esc(curName(p.base))}/${esc(curName(p.quote))}）</option></optgroup>`);
+  }
   $('pair').value = state.pair;
   // アラートの通貨ペア欄も同じ選択肢（選択中のペアは維持）
   const prev = $('alert-pair').value;
@@ -1081,7 +1088,49 @@ $('auto').checked = state.auto;
 $('auto').onchange = e => { state.auto = e.target.checked; store.set('auto', state.auto); autoTick(); };
 $('reload-rates').onclick = () => { loadRates(); loadChart(); };
 $('reload-news').onclick = loadNews;
-$('news-q').onchange = loadNews;
+$('news-q').onchange = () => { writeHash(); loadNews(); };
+
+/* ---------- 表示状態を URL に残す ----------
+   例: #pair=EURUSD&p=1Y ／ #mode=compare&c=USD,EUR&p=6M&ma=0&news=boj
+   ma と news は既定値（移動平均あり・為替全般）のときは省く */
+const NEWS_KEYS = ['fx', 'usdjpy', 'eurjpy', 'yen', 'boj']; // #news-q の選択肢の順
+
+function writeHash() {
+  const p = new URLSearchParams();
+  if (state.mode === 'compare') { p.set('mode', 'compare'); p.set('c', state.compare.join(',')); }
+  else p.set('pair', state.pair.replace('/', ''));
+  const per = PERIODS.find(([, d]) => d === state.days);
+  if (per) p.set('p', per[0]);
+  if (!state.ma) p.set('ma', '0');
+  const ni = $('news-q').selectedIndex;
+  if (ni > 0) p.set('news', NEWS_KEYS[ni]);
+  const h = '#' + p.toString().replace(/%2C/g, ',');
+  if (location.hash !== h) history.replaceState(null, '', h); // 履歴は増やさない
+}
+
+// URL の内容を state に反映する。URL の値はその場の表示だけに使い、保存済みの設定は変えない
+function applyHash() {
+  const p = new URLSearchParams(location.hash.slice(1));
+  const pair = (p.get('pair') || '').toUpperCase();
+  if (/^[A-Z]{6}$/.test(pair) && pair.slice(0, 3) !== pair.slice(3)) state.pair = `${pair.slice(0, 3)}/${pair.slice(3)}`;
+  state.mode = p.get('mode') === 'compare' ? 'compare' : 'single';
+  const per = PERIODS.find(([l]) => l === (p.get('p') || '').toUpperCase());
+  if (per) state.days = per[1];
+  if (p.has('c')) {
+    const c = p.get('c').toUpperCase().split(',').filter(x => CURRENCIES.some(y => y.code === x));
+    if (c.length) state.compare = c;
+  }
+  state.ma = p.get('ma') !== '0';
+  $('news-q').selectedIndex = Math.max(0, NEWS_KEYS.indexOf(p.get('news') || 'fx'));
+}
+
+if (location.hash.length > 1) { applyHash(); buildPairSelect(); }
+// アドレスバーで # 以降を書き換えたとき
+window.addEventListener('hashchange', () => {
+  const news = $('news-q').value;
+  applyHash(); buildPairSelect(); syncUI(); loadChart();
+  if ($('news-q').value !== news) loadNews();
+});
 syncUI();
 
 loadRates();
