@@ -120,6 +120,7 @@ function renderRateGrid() {
 }
 
 async function loadRates() {
+  chartCache.clear(); // レートを取り直すときはチャートも最新を取る（呼び出し側はこの後 loadChart する）
   const grid = $('rate-grid');
   try {
     // 直近2営業日を取るため10日分を、全通貨まとめて base=JPY で取得
@@ -299,6 +300,18 @@ function download(text, name, type) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+// チャート用データのメモリ内キャッシュ（URL ごと）。移動平均などの切り替えやテーマ変更では取り直さない。
+// URL には開始日が入るので日付が変われば自然に取り直す。レートの更新時（loadRates）に空にする
+const chartCache = new Map();
+const CHART_CACHE_MAX = 20;
+async function getChartJSON(url) {
+  if (chartCache.has(url)) return chartCache.get(url);
+  const data = await getJSON(url);
+  chartCache.set(url, data);
+  if (chartCache.size > CHART_CACHE_MAX) chartCache.delete(chartCache.keys().next().value); // 古いものから
+  return data;
+}
+
 // 切り替えが続いたとき、後から届いた古い応答で表示を上書きしないよう、依頼ごとに番号を振る
 let chartReq = 0;
 const isStale = req => req !== chartReq;
@@ -320,7 +333,7 @@ async function loadSingle(req) {
   const p = pairOf(state.pair);
   const start = ymd(daysAgo(state.days));
   // 移動平均の計算用に、表示期間より前のデータも取る
-  const data = await getJSON(`${API}/${ymd(daysAgo(state.days + MA_WARMUP_DAYS))}..?base=${p.base}&symbols=${p.quote}`);
+  const data = await getChartJSON(`${API}/${ymd(daysAgo(state.days + MA_WARMUP_DAYS))}..?base=${p.base}&symbols=${p.quote}`);
   if (isStale(req)) return;
   const allDates = Object.keys(data.rates).sort();
   const allVals = allDates.map(d => data.rates[d][p.quote] * p.unit);
@@ -408,7 +421,7 @@ async function loadCompare(req) {
     return;
   }
   // base=JPY で一括取得し、逆数（1外貨あたり円）にしてから期間の始まりを 100 に正規化
-  const data = await getJSON(`${API}/${ymd(daysAgo(state.days))}..?base=JPY&symbols=${picks.map(c => c.code).join(',')}`);
+  const data = await getChartJSON(`${API}/${ymd(daysAgo(state.days))}..?base=JPY&symbols=${picks.map(c => c.code).join(',')}`);
   if (isStale(req)) return;
   const dates = Object.keys(data.rates).sort();
   const results = [];
@@ -534,30 +547,54 @@ function renderNews(items) {
   }).join('');
 }
 
+const NEWS_TIMEOUT = 8000; // 取得元 1 つあたりの待ち時間
+const NEWS_HEDGE = 3000;   // この時間で返事がなければ、待ったまま次の取得元も試し始める
+
 // 戻り値: { items, source, filtered }
 //   filtered: true=為替関連で絞り込んだ / false=該当がなく絞り込まずに表示 / undefined=絞り込みなし
-async function fetchNews(q) {
-  const errors = [];
-  for (const src of newsSources(q)) {
-    try {
-      const j = await getJSON(`https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(src.feed)}`);
-      if (j.status !== 'ok' || !j.items?.length) throw new Error(j.message || '記事がありません');
-      let items = j.items.map(it => ({
-        title: it.title,
-        url: safeUrl(realLink(it.link)),
-        time: Date.parse(String(it.pubDate).replace(' ', 'T') + 'Z') || 0, // rss2json の pubDate は UTC
-        desc: (it.description || '').replace(/<[^>]*>/g, '').trim(),
-      })).filter(it => it.url); // リンクにできない記事は出さない
-      let filtered;
-      if (src.filter) {
-        const hit = items.filter(it => FX_WORDS.test(it.title + ' ' + it.desc));
-        filtered = hit.length > 0;
-        if (filtered) items = hit;
-      }
-      return { items: dedupe(items.sort((a, b) => b.time - a.time)), source: src.name, filtered };
-    } catch (e) { errors.push(`${src.name}: ${e.message}`); }
+// 上の取得元から順に試す。失敗したらすぐ次へ、遅いときは NEWS_HEDGE 後に次も並行して試し、先に取れたものを使う
+function fetchNews(q) {
+  const srcs = newsSources(q), errors = [];
+  return new Promise((resolve, reject) => {
+    let next = 0, running = 0, done = false, timer;
+    const startNext = () => {
+      clearTimeout(timer);
+      if (done || next >= srcs.length) return;
+      const src = srcs[next++];
+      running++;
+      timer = setTimeout(startNext, NEWS_HEDGE);
+      fetchNewsFrom(src).then(r => {
+        if (done) return;
+        done = true; clearTimeout(timer); resolve(r);
+      }, e => {
+        running--;
+        errors.push(`${src.name}: ${e.message}`);
+        if (done) return;
+        if (next < srcs.length) startNext();
+        else if (!running) reject(new Error(errors.join(' ／ ')));
+      });
+    };
+    startNext();
+  });
+}
+
+// 取得元 1 つから記事を取る（取れなければ例外）
+async function fetchNewsFrom(src) {
+  const j = await getJSON(`https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(src.feed)}`, NEWS_TIMEOUT);
+  if (j.status !== 'ok' || !j.items?.length) throw new Error(j.message || '記事がありません');
+  let items = j.items.map(it => ({
+    title: it.title,
+    url: safeUrl(realLink(it.link)),
+    time: Date.parse(String(it.pubDate).replace(' ', 'T') + 'Z') || 0, // rss2json の pubDate は UTC
+    desc: (it.description || '').replace(/<[^>]*>/g, '').trim(),
+  })).filter(it => it.url); // リンクにできない記事は出さない
+  let filtered;
+  if (src.filter) {
+    const hit = items.filter(it => FX_WORDS.test(it.title + ' ' + it.desc));
+    filtered = hit.length > 0;
+    if (filtered) items = hit;
   }
-  throw new Error(errors.join(' ／ '));
+  return { items: dedupe(items.sort((a, b) => b.time - a.time)), source: src.name, filtered };
 }
 
 // 先頭の取得元以外を使ったときの説明
@@ -581,11 +618,22 @@ function showNewsNotice(text) {
   notice.hidden = false;
 }
 
+// ニュースのキャッシュ（fx:news:<検索語>）は、定番・保存したキーワード・今表示中の語の分だけ残す。
+// 削除したキーワードや URL で一度だけ開いた語の分がたまり続けないように
+function pruneNewsCache(current) {
+  const keep = new Set([...NEWS_PRESETS.map(x => x[1]), ...state.newsSaved, current].map(q => 'fx:news:' + q));
+  try {
+    const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i));
+    keys.filter(k => k?.startsWith('fx:news:') && !keep.has(k)).forEach(k => localStorage.removeItem(k));
+  } catch {}
+}
+
 let newsReq = 0;
 async function loadNews() {
   const q = $('news-q').value;
   const req = ++newsReq;
   const cacheKey = 'news:' + q;
+  pruneNewsCache(q);
   const cached = store.get(cacheKey, null);
   const notice = $('news-notice');
   // キャッシュがあれば先に表示しておき、取得できたら差し替える
@@ -952,12 +1000,33 @@ function syncPermButton() {
 }
 
 /* ---------- 自動更新 ---------- */
+// ECB の参照レートは営業日の 16:00（中央ヨーロッパ時間）ごろに 1 日 1 回出る。
+// 表示中の基準日の翌営業日 16:00 になるまでは新しいレートは出ないので、取りに行かない
+const ECB_PUBLISH_HOUR = 16;
+const berlinNow = () => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23',
+  }).formatToParts(new Date()).map(x => [x.type, x.value]));
+  return { date: `${p.year}-${p.month}-${p.day}`, hour: +p.hour };
+};
+// 基準日の次の平日（祝日は考えない。祝日はその後も 30 分ごとに確かめるだけ）
+function nextBusinessDay(date) {
+  const d = new Date(date + 'T00:00:00Z');
+  do d.setUTCDate(d.getUTCDate() + 1); while (d.getUTCDay() === 0 || d.getUTCDay() === 6);
+  return d.toISOString().slice(0, 10);
+}
+function newRatesMayExist() {
+  if (!state.rates?.date) return true;
+  const next = nextBusinessDay(state.rates.date), now = berlinNow();
+  return now.date > next || (now.date === next && now.hour >= ECB_PUBLISH_HOUR);
+}
+
 // 30秒ごとに期限切れかを確認し、タブが非表示の間は何もしない
 function autoTick() {
   if (!state.auto || document.hidden) return;
   const now = Date.now();
   if (state.last.news && now - state.last.news >= NEWS_INTERVAL) loadNews();
-  if (state.last.rates && now - state.last.rates >= RATES_INTERVAL) { loadRates(); loadChart(); }
+  if (state.last.rates && now - state.last.rates >= RATES_INTERVAL && newRatesMayExist()) { loadRates(); loadChart(); }
 }
 setInterval(autoTick, 30 * 1000);
 document.addEventListener('visibilitychange', autoTick); // タブに戻ったら期限切れ分を即更新

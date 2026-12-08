@@ -1,7 +1,7 @@
 // 為替ダッシュボードの Service Worker
 // ・画面（HTML・マニフェスト・アイコン・Chart.js とプラグイン）: キャッシュを先に返し、裏で最新版に更新
 // ・レートとニュースの API: ネット優先。つながらなければ前回取得したデータを返す
-const VERSION = 'v8';
+const VERSION = 'v9';
 const SHELL_CACHE = `fx-shell-${VERSION}`;
 const DATA_CACHE = 'fx-data-v2'; // 画面の更新で前回のデータが消えないよう、データ側は据え置き
 const LIBS = [
