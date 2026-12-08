@@ -1,0 +1,85 @@
+# 為替ダッシュボード（fx-dashboard）
+
+主要通貨の対円レート、チャート、為替ニュースを 1 画面で見る PWA。ビルド不要の静的ファイルだけで動く。
+
+## 主な機能
+
+- 主要 8 通貨の対円レートと前日比（クリックでチャートを切り替え）
+- 通貨換算（ECB 参照レートによる概算）
+- ウォッチリスト（任意の通貨ペア。ドラッグで並べ替え）
+- レートアラート（レート指定・前日比）。発動履歴と通知
+- チャート：単体（移動平均 25/75 日・ボリンジャーバンド・RSI）／比較（始点 = 100）。拡大・移動、CSV 保存
+- 為替ニュース：取得元を自動で切り替え、通貨で絞り込み、キーワード保存、既読表示
+- 表示状態を URL の `#` 以降に保存（例: `#pair=EURUSD&p=1Y&bb=1`）
+- テーマ（自動・ライト・ダーク）、セクションの折りたたみ、設定の書き出し・読み込み（JSON）
+- ホーム画面に追加でき、オフラインでも前回のデータを表示
+
+## データの取得元
+
+| 用途 | 取得元 | 備考 |
+|---|---|---|
+| レート | [Frankfurter API](https://frankfurter.dev/) | 欧州中央銀行（ECB）の参照レート。営業日の 16:00（中央ヨーロッパ時間）ごろに 1 日 1 回更新（[ECB](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html)） |
+| ニュース | Bing ニュース → Google ニュース → Yahoo!ニュース（経済）の RSS | [rss2json](https://rss2json.com/) 経由で取得 |
+| チャート描画 | Chart.js 4.4.1、chartjs-plugin-zoom 2.2.0、hammerjs 2.0.8 | jsDelivr から SRI（integrity）付きで読み込み |
+
+## ファイル構成
+
+```
+fx-dashboard.html          画面
+fx-dashboard.css           スタイル
+fx-dashboard.webmanifest   PWA の設定
+fx-sw.js                   Service Worker（キャッシュ・オフライン・通知クリック）
+fx-icons/                  アイコン
+index.html                 fx-dashboard.html へ転送
+js/                        JavaScript（ES モジュール）
+  main.js                  入口。初期化・イベント登録・自動更新・テーマ・折りたたみ
+  config.js                定数（通貨・期間・ニュースの定番語など）
+  util.js                  汎用関数（保存・日付・数値表示・esc・safeUrl・getJSON など）
+  pairs.js                 通貨ペアとクロスレート
+  state.js                 画面全体の状態
+  indicators.js            移動平均・ボリンジャーバンド・RSI
+  schedule.js              ECB の公表時刻の判定（自動更新の間引き）
+  alert-rules.js           アラートの条件判定
+  validate.js              設定ファイルの形のチェック
+  news-utils.js            ニュースの取得元・記事の整形・重複除去
+  chart.js / rates.js / watch.js / alerts.js / news.js / hash.js / settings.js / pwa.js
+                           各セクションの処理
+tests/                     テスト（ブラウザで実行）
+```
+
+DOM や通信に依存しない関数は `config.js`・`util.js`・`pairs.js`・`indicators.js`・`schedule.js`・`alert-rules.js`・`validate.js`・`news-utils.js` に置き、テストから直接読み込めるようにしている。
+
+## ローカルで動かす
+
+ES モジュールと Service Worker を使うため、`file://` では動かない。http で配信して開く。
+
+```
+python -m http.server 8000
+```
+
+→ http://localhost:8000/fx-dashboard.html （このフォルダで実行した場合）
+
+## テスト
+
+Node.js などは不要。上と同じように http で配信し、ブラウザで `tests/index.html` を開くと実行され、結果が表で表示される（`window.testResults` にも入る）。
+
+- `tests/harness.js` … 小さなテスト実行器（`describe` / `test` / `eq` / `near` / `ok` / `throws`）
+- `tests/unit-tests.js` … テスト本体
+
+`tests/` は Service Worker の対象外なので、常に最新のファイルで実行される。
+
+## 公開（更新）するとき
+
+Service Worker は画面のファイルを **版（`fx-sw.js` の `VERSION`）ごとにまとめてキャッシュ** し、同じ版の間はキャッシュだけを返す（1 ファイルずつ入れ替えると新旧のモジュールが混ざって動かなくなるため）。
+
+1. HTML・CSS・`js/` のどれかを変えたら、`fx-sw.js` の `VERSION` を上げる（例: `v10` → `v11`）。**上げないと利用者に届かない。**
+2. `js/` にファイルを足したり消したりしたら、`fx-sw.js` の `SHELL` の一覧も合わせる（漏れるとオフラインで動かない）。
+3. CDN のライブラリのバージョンを変えたら、`fx-dashboard.html` の `integrity` と `fx-sw.js` の `LIBS` も更新する。
+
+利用者の画面では、新しい版の Service Worker に切り替わると「新しいバージョンがあります」と表示され、［再読み込み］で反映される。ホーム画面から開きっぱなしの場合も、タブに戻ったとき（前回の確認から 1 時間以上たっていれば）更新を確かめる。
+
+レートとニュースのデータは `fx-data-v2` に別に保存しており、`VERSION` を上げても消えない。
+
+## 設定の保存
+
+設定は `localStorage` に `fx:` で始まるキーで保存する。ニュースのキャッシュは `fx:news:<検索語>`（定番・保存したキーワード・表示中の語の分だけ残す）。

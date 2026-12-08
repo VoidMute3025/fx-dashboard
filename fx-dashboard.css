@@ -106,6 +106,7 @@ table.alert-list { width: 100%; border-collapse: collapse; font-size: 13px; }
 .rate.alert-hit { border-color: var(--warn); box-shadow: 0 0 0 1px var(--warn) inset; }
 .bell { margin-left: 4px; font-size: 11px; }
 #alert-banner { margin: 0 24px 8px; padding: 10px 14px; border-radius: 8px; border: 1px solid var(--warn); background: color-mix(in srgb, var(--warn) 14%, var(--card)); font-size: 14px; display: flex; gap: 12px; align-items: flex-start; }
+#update-banner { margin: 0 24px 8px; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--card)); font-size: 14px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 #alert-banner ul { margin: 0; padding-left: 18px; flex: 1; }
 #alert-banner button { background: transparent; border: 0; color: var(--text); cursor: pointer; font-size: 16px; }
 ul.news { list-style: none; margin: 0; padding: 0; max-height: 520px; overflow-y: auto; }
@@ -135,7 +136,7 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
   header .spacer { display: none; }
   header .btn { padding: 5px 8px; }
   main { padding: 6px 12px 24px; gap: 12px; }
-  #alert-banner { margin: 0 12px 8px; }
+  #alert-banner, #update-banner { margin: 0 12px 8px; }
   footer { padding: 0 12px 20px; }
   section { padding: 12px; }
   h2 { font-size: 15px; }

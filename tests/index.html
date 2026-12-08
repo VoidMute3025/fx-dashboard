@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>為替ダッシュボード テスト</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 24px; color: #1f2937; }
+  table { border-collapse: collapse; font-size: 14px; }
+  td { padding: 4px 10px; border-bottom: 1px solid #e5e7eb; vertical-align: top; }
+  .ok { color: #047857; }
+  .ng { color: #b91c1c; font-weight: bold; }
+  .err { font-weight: normal; font-size: 12px; }
+  p { font-size: 18px; }
+</style>
+</head>
+<body>
+<h1>為替ダッシュボード テスト</h1>
+<div id="out">実行中…</div>
+<!-- http で配信して開く（file:// ではモジュールを読み込めない）。例: python -m http.server -->
+<script type="module">
+  import { run } from './harness.js';
+  import './unit-tests.js';
+  run(document.getElementById('out'));
+</script>
+</body>
+</html>

@@ -1,7 +1,10 @@
 // 為替ダッシュボードの Service Worker
-// ・画面（HTML・マニフェスト・アイコン・Chart.js とプラグイン）: キャッシュを先に返し、裏で最新版に更新
+// ・画面（HTML・CSS・JS モジュール・マニフェスト・アイコン・Chart.js とプラグイン）:
+//   版ごとにまとめてキャッシュし、同じ版の間はキャッシュだけを返す。
+//   1 ファイルずつ裏で入れ替えると新旧のモジュールが混ざって動かなくなるため。
+//   → 画面のファイルを変えたら、必ず VERSION を上げる（上げないと利用者に届かない）
 // ・レートとニュースの API: ネット優先。つながらなければ前回取得したデータを返す
-const VERSION = 'v9';
+const VERSION = 'v10';
 const SHELL_CACHE = `fx-shell-${VERSION}`;
 const DATA_CACHE = 'fx-data-v2'; // 画面の更新で前回のデータが消えないよう、データ側は据え置き
 const LIBS = [
@@ -12,8 +15,25 @@ const LIBS = [
 const SHELL = [
   './fx-dashboard.html',
   './fx-dashboard.css',
-  './fx-dashboard.js',
   './fx-dashboard.webmanifest',
+  './js/main.js',
+  './js/config.js',
+  './js/util.js',
+  './js/pairs.js',
+  './js/state.js',
+  './js/indicators.js',
+  './js/schedule.js',
+  './js/alert-rules.js',
+  './js/validate.js',
+  './js/news-utils.js',
+  './js/chart.js',
+  './js/rates.js',
+  './js/watch.js',
+  './js/alerts.js',
+  './js/news.js',
+  './js/hash.js',
+  './js/settings.js',
+  './js/pwa.js',
   './fx-icons/icon-192.png',
   './fx-icons/icon-512.png',
   './fx-icons/apple-touch-icon.png',
@@ -43,9 +63,10 @@ self.addEventListener('fetch', e => {
 
   if (DATA_HOSTS.includes(url.hostname)) {
     e.respondWith(networkFirst(req));
-  } else if (req.mode === 'navigate' || url.origin === location.origin || LIBS.includes(req.url)) {
-    e.respondWith(staleWhileRevalidate(req));
+  } else if (req.mode === 'navigate' || SHELL_URLS.has(shellKey(req.url))) {
+    e.respondWith(shellFirst(req));
   }
+  // それ以外（tests/ など）は SW を通さずにそのまま取る
 });
 
 // アラート通知を押したら、開いているダッシュボードを前面に出す（なければ開く）
@@ -99,17 +120,20 @@ async function trimCache(cache) {
   for (const k of keys.slice(0, Math.max(0, keys.length - MAX_DATA_ENTRIES))) await cache.delete(k);
 }
 
-async function staleWhileRevalidate(req) {
-  const cache = await caches.open(SHELL_CACHE);
-  // ?fbclid=… などが付いても同じファイルとして扱うため、? 以降を除いた URL をキーにする
-  // （付いたまま保存すると別物として増え、古い版が返り続ける）
-  const key = new URL(req.url);
+// ?fbclid=… などが付いても同じファイルとして扱うため、? と # 以降を除いた URL をキーにする
+function shellKey(u) {
+  const key = new URL(u, self.location.href);
   key.search = '';
   key.hash = '';
-  const hit = await cache.match(key.href);
-  // no-cache: HTTP キャッシュがあってもサーバーに更新の有無を確認する（変わっていなければ 304 で軽い）
-  const update = fetch(req, { cache: 'no-cache' })
-    .then(res => { if (res.ok) cache.put(key.href, res.clone()); return res; })
-    .catch(() => null);
-  return hit || (await update) || Response.error();
+  return key.href;
+}
+const SHELL_URLS = new Set(SHELL.map(shellKey));
+
+// 画面のファイル: この版のキャッシュを返す。入れ替えは VERSION を上げたときの install でまとめて行う
+async function shellFirst(req) {
+  const cache = await caches.open(SHELL_CACHE);
+  const hit = await cache.match(shellKey(req.url));
+  if (hit) return hit;
+  // キャッシュにないもの（install に失敗した直後など）はネットから取る。保存はしない（版が混ざるため）
+  try { return await fetch(req); } catch { return Response.error(); }
 }

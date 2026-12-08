@@ -44,6 +44,11 @@
   <label class="toggle" title="ニュース5分ごと・レートは新しい基準日が出る時間（平日16時 中央ヨーロッパ時間）以降に30分ごと。タブが非表示の間は停止"><input type="checkbox" id="auto"> 自動更新</label>
 </header>
 
+<div id="update-banner" role="status" hidden>
+  <span>新しいバージョンがあります。再読み込みすると反映されます。</span>
+  <button class="btn" id="update-reload">再読み込み</button>
+</div>
+
 <div id="alert-banner" role="alert" hidden>
   <span>🔔</span>
   <ul id="alert-banner-list"></ul>
@@ -174,6 +179,6 @@
   ニュース: Bing ニュース RSS。取得できないときは Google ニュース、Yahoo!ニュース（経済）の RSS の順に切り替え（いずれも<a href="https://rss2json.com/" target="_blank" rel="noopener">rss2json</a> 経由で取得）。掲載日時は配信元の RSS に基づく目安です。各記事の著作権は配信元に帰属します。
 </footer>
 
-<script src="fx-dashboard.js"></script>
+<script type="module" src="js/main.js"></script>
 </body>
 </html>

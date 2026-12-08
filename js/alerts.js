@@ -1,0 +1,190 @@
+// レートアラート（登録・判定・通知・発動履歴）
+import { MAX_HISTORY } from './config.js';
+import { $, store, fmt, esc, digitsFor, parseAmount } from './util.js';
+import { pairOf, pairLabel } from './pairs.js';
+import { state, cross } from './state.js';
+import { OP_LABEL, DIR_LABEL, DIR_TEXT, isPct, isMet, pctMet } from './alert-rules.js';
+
+const saveAlerts = () => store.set('alerts', state.alerts);
+const pctCond = a => `前日比 ${DIR_LABEL[a.dir]}${fmt(a.pct)}% ${DIR_TEXT[a.dir]}`;
+const dayChg = p => { const v = cross(p, 'last'), b = cross(p, 'prev'); return (v - b) / b * 100; };
+const firedToday = a => isPct(a) && !!state.rates && a.lastHit === state.rates.date;
+
+// アラートを判定する。レート指定は達成時に 1 回だけ、前日比は基準日ごとに 1 回知らせる
+export function checkAlerts() {
+  if (!state.rates) return;
+  const lines = [];
+  state.alerts.forEach(a => {
+    const p = pairOf(a.pair), v = cross(p, 'last');
+    if (isNaN(v)) return;
+    if (isPct(a)) {
+      if (a.lastHit === state.rates.date) return;
+      const chg = dayChg(p);
+      if (!pctMet(a, chg)) return;
+      Object.assign(a, { lastHit: state.rates.date, hitRate: v, hitChg: chg });
+      lines.push(`${pairLabel(p)} が前日比 ${chg > 0 ? '+' : ''}${fmt(chg)}% 動きました（${fmt(v, digitsFor(v))}、条件 ${DIR_LABEL[a.dir]}${fmt(a.pct)}%、基準日 ${a.lastHit}）`);
+      return;
+    }
+    if (a.status !== 'waiting' || !isMet(a, v)) return;
+    Object.assign(a, { status: 'hit', hitDate: state.rates.date, hitRate: v });
+    const dg = digitsFor(a.target);
+    lines.push(`${pairLabel(p)} が ${fmt(a.target, dg)} ${OP_LABEL[a.op]}になりました（${fmt(v, dg)}、基準日 ${a.hitDate}）`);
+  });
+  if (!lines.length) return;
+  saveAlerts();
+  const now = Date.now();
+  state.history = [...lines.map(text => ({ at: now, text })), ...state.history].slice(0, MAX_HISTORY);
+  store.set('alertHistory', state.history);
+  renderHistory();
+  $('alert-banner-list').innerHTML += lines.map(l => `<li>${esc(l)}</li>`).join('');
+  $('alert-banner').hidden = false;
+  if ('Notification' in window && Notification.permission === 'granted') lines.forEach(notify);
+}
+
+// Android の Chrome は new Notification() を受け付けない（例外になる）ので、
+// Service Worker があればその showNotification を使い、なければ従来の方法で出す
+async function notify(body) {
+  const title = '為替レートアラート';
+  const opts = { body, icon: 'fx-icons/icon-192.png', badge: 'fx-icons/icon-192.png' };
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    if (reg) { await reg.showNotification(title, opts); return; }
+  } catch {}
+  try { new Notification(title, opts); } catch {}
+}
+
+export function renderAlerts() {
+  const box = $('alert-list');
+  if (!state.alerts.length) { box.innerHTML = '<div class="msg">アラートはまだありません。</div>'; markCards(); return; }
+  box.innerHTML = `<table class="alert-list">
+    <thead><tr><th>ペア</th><th>条件</th><th>現在値</th><th>目標まで／前日比</th><th>状態</th><th></th></tr></thead>
+    <tbody>${state.alerts.map(a => {
+      const p = pairOf(a.pair), v = cross(p, 'last');
+      if (isPct(a)) {
+        const chg = isNaN(v) ? NaN : dayChg(p), today = firedToday(a);
+        const st = today ? `<span class="badge hit">発動 ${esc(a.lastHit)}（${a.hitChg > 0 ? '+' : ''}${fmt(a.hitChg)}%）</span>`
+          : `<span class="badge">監視中${a.lastHit ? `（前回 ${esc(a.lastHit)}）` : ''}</span>`;
+        return `<tr class="${today ? 'hit' : ''}">
+          <td data-label="ペア"><b>${esc(pairLabel(p))}</b></td>
+          <td data-label="条件">${esc(pctCond(a))}</td>
+          <td data-label="現在値">${isNaN(v) ? '—' : fmt(v, digitsFor(v))}</td>
+          <td data-label="前日比">${isNaN(chg) ? '—' : `<span class="${chg > 0 ? 'up' : chg < 0 ? 'down' : ''}">${chg > 0 ? '+' : ''}${fmt(chg)}%</span>`}</td>
+          <td data-label="状態">${st}</td>
+          <td class="ops"><button class="btn" data-act="del" data-id="${a.id}" aria-label="${esc(pairLabel(p))} のアラートを削除">削除</button></td>
+        </tr>`;
+      }
+      const dg = digitsFor(a.target);
+      const dist = isNaN(v) ? '—' : `${a.target >= v ? '+' : ''}${fmt((a.target - v) / v * 100)}%`;
+      const st = a.status === 'hit'
+        ? `<span class="badge hit">達成 ${esc(a.hitDate)}（${fmt(a.hitRate, dg)}）</span>`
+        : '<span class="badge">待機中</span>';
+      return `<tr class="${a.status === 'hit' ? 'hit' : ''}">
+        <td data-label="ペア"><b>${esc(pairLabel(p))}</b></td>
+        <td data-label="条件">${fmt(a.target, dg)} ${OP_LABEL[a.op]}</td>
+        <td data-label="現在値">${isNaN(v) ? '—' : fmt(v, dg)}</td>
+        <td data-label="目標まで">${a.status === 'hit' ? '—' : dist}</td>
+        <td data-label="状態">${st}</td>
+        <td class="ops">
+          ${a.status === 'hit' ? `<button class="btn" data-act="rearm" data-id="${a.id}">再設定</button>` : ''}
+          <button class="btn" data-act="del" data-id="${a.id}" aria-label="${esc(pairLabel(p))} のアラートを削除">削除</button>
+        </td>
+      </tr>`;
+    }).join('')}</tbody></table>`;
+  box.querySelectorAll('button[data-act]').forEach(b => b.onclick = () => {
+    const a = state.alerts.find(x => x.id === +b.dataset.id);
+    if (!a) return;
+    if (b.dataset.act === 'del') {
+      state.alerts = state.alerts.filter(x => x !== a);
+      $('alert-msg').textContent = '';
+    } else {
+      // 今も条件を満たしているなら、待機中に戻すとすぐ再達成するので戻さない
+      const v = cross(pairOf(a.pair), 'last');
+      if (!isNaN(v) && isMet(a, v)) { $('alert-msg').textContent = '現在のレートも条件を満たしているため再設定できません。新しい目標で追加してください。'; return; }
+      Object.assign(a, { status: 'waiting', hitDate: null, hitRate: null });
+      $('alert-msg').textContent = '';
+    }
+    saveAlerts(); renderAlerts();
+  });
+  markCards();
+}
+
+export function addAlert() {
+  const msg = $('alert-msg');
+  const pair = $('alert-pair').value, op = $('alert-op').value;
+  const target = parseAmount($('alert-target').value);
+  if (!pair) return;
+  if ($('alert-type').value === 'pct') {
+    const dir = $('alert-dir').value;
+    if (isNaN(target) || target <= 0 || target >= 100) { msg.textContent = '変動率を 0 より大きく 100 未満の数値（%）で入力してください'; return; }
+    if (state.alerts.some(a => isPct(a) && a.pair === pair && a.dir === dir && a.pct === target)) {
+      msg.textContent = '同じアラートが登録済みです'; return;
+    }
+    msg.textContent = '';
+    state.alerts.push({ id: Date.now(), type: 'pct', pair, dir, pct: target, lastHit: null, hitRate: null, hitChg: null });
+    checkAlerts(); // 今日の値動きがすでに条件を満たしていれば、その場で知らせる
+    saveAlerts(); renderAlerts();
+    return;
+  }
+  if (isNaN(target) || target <= 0) { msg.textContent = '目標レートを正の数値で入力してください'; return; }
+  const v = cross(pairOf(pair), 'last');
+  if (!isNaN(v) && isMet({ op, target }, v)) {
+    msg.textContent = `現在値 ${fmt(v, digitsFor(v))} で既に条件を満たしているため追加しません`;
+    return;
+  }
+  if (state.alerts.some(a => !isPct(a) && a.pair === pair && a.op === op && a.target === target && a.status === 'waiting')) {
+    msg.textContent = '同じアラートが登録済みです'; return;
+  }
+  msg.textContent = '';
+  state.alerts.push({ id: Date.now(), pair, op, target, status: 'waiting', hitDate: null, hitRate: null });
+  saveAlerts(); renderAlerts();
+}
+
+// 目標レート欄に現在値（前日比なら 1%）を入れる
+export function prefillAlertTarget() {
+  if ($('alert-type').value === 'pct') {
+    $('alert-target').value = '1.0';
+  } else {
+    const v = cross(pairOf($('alert-pair').value), 'last');
+    $('alert-target').value = isNaN(v) ? '' : v.toFixed(digitsFor(v));
+  }
+  $('alert-msg').textContent = '';
+}
+
+// 種類に合わせて入力欄を切り替える
+export function syncAlertForm() {
+  const pct = $('alert-type').value === 'pct';
+  $('alert-op').hidden = pct;
+  $('alert-dir').hidden = !pct;
+  $('alert-unit').hidden = !pct;
+  $('alert-target').setAttribute('aria-label', pct ? '変動率（%）' : '目標レート');
+}
+
+export function renderHistory() {
+  const ul = $('alert-history');
+  $('history-clear').disabled = !state.history.length;
+  if (!state.history.length) { ul.innerHTML = '<li class="msg">まだ発動していません。</li>'; return; }
+  const when = t => new Date(t).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  ul.innerHTML = state.history.map(h => `<li><time datetime="${new Date(h.at).toISOString()}">${esc(when(h.at))}</time><span>${esc(h.text)}</span></li>`).join('');
+}
+
+export function clearHistory() {
+  if (!confirm('アラートの発動履歴をすべて消去します。よろしいですか？')) return;
+  state.history = []; store.set('alertHistory', []); renderHistory();
+}
+
+// カードに 🔔（監視中）/ 強調（達成・本日発動）を付ける
+export function markCards() {
+  document.querySelectorAll('.rate[data-key]').forEach(card => {
+    const mine = state.alerts.filter(a => a.pair === card.dataset.key);
+    card.classList.toggle('alert-hit', mine.some(a => a.status === 'hit' || firedToday(a)));
+    const label = card.querySelector('.pair');
+    if (!label) return;
+    label.querySelector('.bell')?.remove();
+    const waiting = mine.filter(a => isPct(a) || a.status === 'waiting').length;
+    if (waiting) label.insertAdjacentHTML('beforeend', `<span class="bell" title="待機中のアラート ${waiting} 件">🔔</span>`);
+  });
+}
+
+export function syncPermButton() {
+  $('alert-perm').hidden = !('Notification' in window) || Notification.permission !== 'default';
+}
