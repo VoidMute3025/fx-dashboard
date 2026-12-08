@@ -461,6 +461,14 @@ function titleKey(t) {
     .replace(/[\s\p{P}\p{S}]/gu, '');
 }
 
+// http / https の URL だけを通す（javascript: などはリンクにしない）
+function safeUrl(s) {
+  try {
+    const u = new URL(s);
+    return u.protocol === 'https:' || u.protocol === 'http:' ? u.href : '';
+  } catch { return ''; }
+}
+
 function dedupe(items) {
   const seenUrl = new Set(), seenTitle = new Set();
   return items.filter(it => {
@@ -515,10 +523,11 @@ function renderNews(items) {
   }
   const read = new Set(state.newsRead);
   $('news').innerHTML = shown.map(it => {
-    let host = '';
-    try { host = new URL(it.url).hostname.replace(/^www\./, ''); } catch {}
+    // 保存済みのキャッシュにも古い形の URL が残りうるので、表示の直前でも確かめる
+    const url = safeUrl(it.url);
+    const host = url ? new URL(url).hostname.replace(/^www\./, '') : '';
     return `<li${read.has(it.url) ? ' class="read"' : ''}>
-      <a href="${esc(it.url)}" target="_blank" rel="noopener noreferrer">${esc(it.title)}</a>
+      ${url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(it.title)}</a>` : `<span class="title">${esc(it.title)}</span>`}
       <div class="meta">${esc(relTime(it.time))}${host ? '・' + esc(host) : ''}</div>
       ${it.desc && it.desc !== it.title ? `<p>${esc(it.desc)}</p>` : ''}
     </li>`;
@@ -535,10 +544,10 @@ async function fetchNews(q) {
       if (j.status !== 'ok' || !j.items?.length) throw new Error(j.message || '記事がありません');
       let items = j.items.map(it => ({
         title: it.title,
-        url: realLink(it.link),
+        url: safeUrl(realLink(it.link)),
         time: Date.parse(String(it.pubDate).replace(' ', 'T') + 'Z') || 0, // rss2json の pubDate は UTC
         desc: (it.description || '').replace(/<[^>]*>/g, '').trim(),
-      }));
+      })).filter(it => it.url); // リンクにできない記事は出さない
       let filtered;
       if (src.filter) {
         const hit = items.filter(it => FX_WORDS.test(it.title + ' ' + it.desc));
@@ -1076,18 +1085,33 @@ function markRead(url) {
 
 /* ---------- データ管理（設定の書き出し・読み込み） ---------- */
 const isBool = v => typeof v === 'boolean';
-const isStrArr = v => Array.isArray(v) && v.every(x => typeof x === 'string');
+const isStr = v => typeof v === 'string';
+const isStrArr = v => Array.isArray(v) && v.every(isStr);
+const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+const isNum = v => typeof v === 'number' && Number.isFinite(v);
+const isPairKey = k => isStr(k) && /^([A-Z]{3})\/(?!\1)[A-Z]{3}$/.test(k);
+const isDateStr = v => isStr(v) && /^\d{4}-\d{2}-\d{2}$/.test(v);
+const orNull = check => v => v === null || v === undefined || check(v);
+const isTime = v => isNum(v) && !isNaN(new Date(v).getTime()); // toISOString が例外にならない範囲
+const isCurCode = v => CURRENCIES.some(c => c.code === v);
+// アラート 1 件の形。描画や判定で使う項目がすべて正しい型か確かめる（壊れたファイルで画面が止まらないように）
+const isAlert = a => isObj(a) && isNum(a.id) && isPairKey(a.pair) && (isPct(a)
+  ? ['both', 'up', 'down'].includes(a.dir) && isNum(a.pct) && a.pct > 0 && a.pct < 100
+    && orNull(isDateStr)(a.lastHit) && orNull(isNum)(a.hitRate) && orNull(isNum)(a.hitChg)
+  : a.type === undefined && ['>=', '<='].includes(a.op) && isNum(a.target) && a.target > 0
+    && ['waiting', 'hit'].includes(a.status) && orNull(isDateStr)(a.hitDate) && orNull(isNum)(a.hitRate)
+    && (a.status === 'waiting' || (isDateStr(a.hitDate) && isNum(a.hitRate))));
 // 書き出す項目と、読み込むときの形のチェック（ニュースのキャッシュ fx:news:* は対象外）
 const SETTINGS = {
   theme: v => ['auto', 'light', 'dark'].includes(v),
   auto: isBool, ma: isBool, bb: isBool, rsi: isBool,
-  compare: isStrArr,
-  watch: v => isStrArr(v) && v.every(k => /^[A-Z]{3}\/[A-Z]{3}$/.test(k)),
-  alerts: v => Array.isArray(v) && v.every(a => a && typeof a === 'object' && typeof a.id === 'number' && typeof a.pair === 'string'),
-  alertHistory: v => Array.isArray(v) && v.every(h => h && typeof h.at === 'number' && typeof h.text === 'string'),
+  compare: v => isStrArr(v) && v.every(isCurCode),
+  watch: v => isStrArr(v) && v.every(isPairKey) && new Set(v).size === v.length,
+  alerts: v => Array.isArray(v) && v.every(isAlert) && new Set(v.map(a => a.id)).size === v.length, // id は削除・再設定で使うので重複不可
+  alertHistory: v => Array.isArray(v) && v.every(h => isObj(h) && isTime(h.at) && isStr(h.text)),
   collapsed: isStrArr,
-  conv: v => !!v && typeof v === 'object' && !Array.isArray(v),
-  newsSaved: isStrArr, newsCur: v => typeof v === 'string', newsRead: isStrArr,
+  conv: v => isObj(v) && isStr(v.amount) && [v.from, v.to].every(c => CONV_CODES.some(x => x.code === c)),
+  newsSaved: isStrArr, newsCur: v => v === 'all' || v in CUR_WORDS, newsRead: isStrArr,
 };
 
 function exportSettings() {
