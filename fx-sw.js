@@ -1,7 +1,7 @@
 // 為替ダッシュボードの Service Worker
 // ・画面（HTML・マニフェスト・アイコン・Chart.js）: キャッシュを先に返し、裏で最新版に更新
 // ・レートとニュースの API: ネット優先。つながらなければ前回取得したデータを返す
-const VERSION = 'v3';
+const VERSION = 'v4';
 const SHELL_CACHE = `fx-shell-${VERSION}`;
 const DATA_CACHE = 'fx-data-v2'; // 画面の更新で前回のデータが消えないよう、データ側は据え置き
 const CHART_JS = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js';
@@ -83,10 +83,15 @@ async function trimCache(cache) {
 
 async function staleWhileRevalidate(req) {
   const cache = await caches.open(SHELL_CACHE);
-  const hit = await cache.match(req, { ignoreSearch: true });
+  // ?fbclid=… などが付いても同じファイルとして扱うため、? 以降を除いた URL をキーにする
+  // （付いたまま保存すると別物として増え、古い版が返り続ける）
+  const key = new URL(req.url);
+  key.search = '';
+  key.hash = '';
+  const hit = await cache.match(key.href);
   // no-cache: HTTP キャッシュがあってもサーバーに更新の有無を確認する（変わっていなければ 304 で軽い）
   const update = fetch(req, { cache: 'no-cache' })
-    .then(res => { if (res.ok) cache.put(req, res.clone()); return res; })
+    .then(res => { if (res.ok) cache.put(key.href, res.clone()); return res; })
     .catch(() => null);
   return hit || (await update) || Response.error();
 }
