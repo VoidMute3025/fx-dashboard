@@ -4,7 +4,9 @@ import { ymd, daysAgo, esc, digitsFor, safeUrl, parseAmount, relTime } from '../
 import { pairOf, pairLabel, crossRate } from '../js/pairs.js';
 import { sma, bollinger, rsi } from '../js/indicators.js';
 import { berlinNow, nextBusinessDay, newRatesMayExist } from '../js/schedule.js';
-import { isMet, pctMet } from '../js/alert-rules.js';
+import { isMet, pctMet, evaluateAlerts, applyHits } from '../js/alert-rules.js';
+import { CURRENCIES } from '../js/config.js';
+import { bgStore } from '../js/bg-sync.js';
 import { isPairKey, isAlert, SETTINGS, checkSettingsFile } from '../js/validate.js';
 import { realLink, titleKey, dedupe, parseFeed, newsSourceNote } from '../js/news-utils.js';
 import { hashFor, parseHash } from '../js/hash.js';
@@ -113,6 +115,64 @@ describe('alert-rules', () => {
     ok(!pctMet({ dir: 'up', pct: 1 }, -1.2));
     ok(pctMet({ dir: 'down', pct: 1 }, -1.2));
     ok(!pctMet({ dir: 'both', pct: 1 }, 0.5));
+  });
+});
+
+describe('alert-core（画面と SW で共有する判定）', () => {
+  // USD/JPY: 前日 150 → 今日 153（+2%）、EUR/USD: 1.25 のまま
+  const rates = {
+    date: '2026-12-07',
+    last: { JPY: 1, USD: 1 / 153, EUR: 1 / 191.25 },
+    prev: { JPY: 1, USD: 1 / 150, EUR: 1 / 187.5 },
+  };
+  const make = () => [
+    { id: 1, pair: 'USD/JPY', op: '>=', target: 152, status: 'waiting', hitDate: null, hitRate: null },
+    { id: 2, pair: 'USD/JPY', op: '>=', target: 160, status: 'waiting', hitDate: null, hitRate: null },
+    { id: 3, type: 'pct', pair: 'USD/JPY', dir: 'up', pct: 1.5, lastHit: null, hitRate: null, hitChg: null },
+    { id: 4, type: 'pct', pair: 'EUR/USD', dir: 'both', pct: 0.5, lastHit: null, hitRate: null, hitChg: null },
+    { id: 5, pair: 'GBP/JPY', op: '>=', target: 1, status: 'waiting', hitDate: null, hitRate: null }, // レートなし
+  ];
+  test('evaluateAlerts は条件を満たしたものだけ返し、元の配列は変えない', () => {
+    const alerts = make();
+    const hits = evaluateAlerts(alerts, rates);
+    eq(hits.map(h => h.id), [1, 3]);
+    near(hits[0].rate, 153, 1e-9); near(hits[1].chg, 2, 1e-9);
+    eq(hits[0].text, 'USD/JPY が 152.00 以上になりました（153.00、基準日 2026-12-07）');
+    eq(hits[1].text, 'USD/JPY が前日比 +2.00% 動きました（153.00、条件 +1.50%、基準日 2026-12-07）');
+    eq(alerts, make());
+  });
+  test('applyHits の後は同じ基準日では再び発動しない', () => {
+    const alerts = make();
+    const hits = evaluateAlerts(alerts, rates);
+    eq(applyHits(alerts, hits), 2);
+    eq(alerts[0].status, 'hit'); eq(alerts[0].hitDate, '2026-12-07');
+    eq(alerts[2].lastHit, '2026-12-07');
+    eq(evaluateAlerts(alerts, rates), []);
+    eq(applyHits(alerts, hits), 0, '2 回目は何も変えない');
+  });
+  test('前日比は基準日が変われば再び発動する', () => {
+    const alerts = make();
+    applyHits(alerts, evaluateAlerts(alerts, rates));
+    eq(evaluateAlerts(alerts, { ...rates, date: '2026-12-08' }).map(h => h.id), [3]);
+  });
+  test('applyHits は削除済みのアラートを無視する', () => eq(applyHits(make(), [{ id: 99, date: 'x', rate: 1 }]), 0));
+  test('100 単位の通貨は config.js と alert-core.js で一致', () => {
+    CURRENCIES.forEach(c => eq(pairOf(`${c.code}/JPY`).unit, c.unit || 1, c.code));
+  });
+});
+
+describe('bg-sync（IndexedDB の保存先）', () => {
+  const db = 'fx-bg-test';
+  const drop = () => new Promise(r => { const q = indexedDB.deleteDatabase(db); q.onsuccess = q.onerror = q.onblocked = r; });
+  test('put / get / take（take は読んだ後に消す）', async () => {
+    await drop();
+    const s = bgStore(db);
+    eq(await s.get('events'), undefined);
+    await s.put('events', [{ id: 1, text: 'a' }]);
+    eq(await s.get('events'), [{ id: 1, text: 'a' }]);
+    eq(await s.take('events'), [{ id: 1, text: 'a' }]);
+    eq(await s.get('events'), undefined);
+    await drop();
   });
 });
 

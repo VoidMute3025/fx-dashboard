@@ -6,7 +6,8 @@ import { newRatesMayExist } from './schedule.js';
 import { chart, syncUI, loadChart, buildCsv, resetZoom } from './chart.js';
 import { loadRates, initConverter } from './rates.js';
 import { fillWatchSelects, renderWatch, addWatch, buildPairSelect } from './watch.js';
-import { addAlert, prefillAlertTarget, syncAlertForm, renderAlerts, renderHistory, clearHistory, syncPermButton } from './alerts.js';
+import { addAlert, prefillAlertTarget, syncAlertForm, renderAlerts, renderHistory, clearHistory, syncPermButton,
+  applyBackgroundHits, syncBackgroundCheck } from './alerts.js';
 import { loadNews, renderNewsCurChips, buildNewsSelect, syncKeywordDelete, saveKeyword, deleteKeyword, markRead } from './news.js';
 import { writeHash, applyHash } from './hash.js';
 import { exportSettings, importSettings } from './settings.js';
@@ -110,7 +111,9 @@ $('alert-op').onchange = () => $('alert-msg').textContent = '';
 $('alert-add').onclick = addAlert;
 $('alert-target').onkeydown = e => { if (e.key === 'Enter') addAlert(); };
 $('alert-banner-close').onclick = () => { $('alert-banner').hidden = true; $('alert-banner-list').innerHTML = ''; };
-$('alert-perm').onclick = async () => { try { await Notification.requestPermission(); } catch {} syncPermButton(); };
+$('alert-perm').onclick = async () => { try { await Notification.requestPermission(); } catch {} syncPermButton(); syncBackgroundCheck(); };
+// 開いたままのタブに戻ったときも、その間に SW が発動させた分を取り込む
+document.addEventListener('visibilitychange', () => { if (!document.hidden) applyBackgroundHits(); });
 syncPermButton();
 renderAlerts();
 
@@ -158,6 +161,9 @@ window.addEventListener('hashchange', () => {
 });
 syncUI();
 
-loadRates();
 loadChart();
 loadNews();
+// SW の発動記録を先に取り込んでから判定する（同じアラートを画面でもう一度知らせないように）
+await applyBackgroundHits();
+loadRates();
+syncBackgroundCheck();

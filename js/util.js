@@ -1,4 +1,9 @@
 // 汎用の小さな関数
+import './alert-core.js';
+
+// fmt（桁数をそろえた数値表示）と digitsFor（10 未満は 4 桁、それ以外は 2 桁）は SW と共有
+export const { fmt, digitsFor } = globalThis.fxAlertCore;
+
 // 設定は localStorage に保存（キーの先頭に fx: を付ける）
 export const store = {
   get(k, d) { try { const v = localStorage.getItem('fx:' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
@@ -11,11 +16,8 @@ export const cssVar = n => getComputedStyle(document.documentElement).getPropert
 // 端末のローカル日付（toISOString は UTC なので、日本時間の 0〜9 時は前日になってしまう）
 export const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const daysAgo = (n, from = new Date()) => { const d = new Date(from); d.setDate(d.getDate() - n); return d; };
-export const fmt = (v, d = 2) => v.toLocaleString('ja-JP', { minimumFractionDigits: d, maximumFractionDigits: d });
 export const hhmm = t => new Date(t).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-// 1 未満などの小さい値は小数 4 桁、それ以外は 2 桁
-export const digitsFor = v => v < 10 ? 4 : 2;
 
 // http / https の URL だけを通す（javascript: などはリンクにしない）
 export function safeUrl(s) {

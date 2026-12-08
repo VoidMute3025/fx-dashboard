@@ -1,5 +1,5 @@
 // チャート（単体・比較）と、チャート周りの操作欄
-import { API, CURRENCIES, MA_SPANS, MA_WARMUP_DAYS, CHART_CACHE_MAX } from './config.js';
+import { API, CURRENCIES, PERIODS, MA_SPANS, MA_WARMUP_DAYS, CHART_CACHE_MAX } from './config.js';
 import { $, cssVar, ymd, daysAgo, fmt, esc, digitsFor, getJSON } from './util.js';
 import { pairOf, pairLabel, unitLabel } from './pairs.js';
 import { sma, bollinger, rsi } from './indicators.js';
@@ -39,7 +39,11 @@ const crosshair = {
   },
 };
 
-const hasZoom = !!(window.Chart && Chart.registry.plugins.get('zoom'));
+// 画面読み上げ用の名前（中身の数値は aria-describedby で #stats を読ませる）
+const setChartLabel = text => $('chart').setAttribute('aria-label', text);
+const periodLabel = () => PERIODS.find(([, d]) => d === state.days)?.[0] ?? `${state.days}日`;
+
+const hasZoom =!!(window.Chart && Chart.registry.plugins.get('zoom'));
 export const syncZoomBtn = () => { $('zoom-reset').disabled = !(chart && hasZoom && chart.isZoomedOrPanned()); };
 export const resetZoom = () => { chart?.resetZoom(); syncZoomBtn(); };
 
@@ -192,6 +196,9 @@ async function loadSingle(req) {
       : `${c.dataset.label}: ${fmt(c.parsed.y, digits)} ${suffix}`,
   });
 
+  const ind = [state.ma && '移動平均', state.bb && 'ボリンジャーバンド', state.rsi && 'RSI'].filter(Boolean);
+  setChartLabel(`${label} の ${periodLabel()} チャート${ind.length ? `（${ind.join('・')}付き）` : ''}`);
+
   const first = vals[0], last = vals.at(-1);
   const chg = last - first, pct = chg / first * 100;
   const cls = chg > 0 ? 'up' : chg < 0 ? 'down' : '';
@@ -221,6 +228,7 @@ async function loadCompare(req) {
   if (!picks.length) {
     if (chart) { chart.destroy(); chart = null; }
     syncZoomBtn();
+    setChartLabel('比較チャート（通貨が選ばれていません）');
     $('stats').innerHTML = '<span>比較する通貨を1つ以上選んでください。</span>';
     return;
   }
@@ -243,6 +251,7 @@ async function loadCompare(req) {
     yFmt: v => fmt(v, 1),
     tooltipLabel: c => `${c.dataset.label}: ${fmt(c.parsed.y, 2)}（${c.parsed.y >= 100 ? '+' : ''}${fmt(c.parsed.y - 100)}%）`,
   });
+  setChartLabel(`${picks.map(c => c.code).join('・')} の ${periodLabel()} 比較チャート（始点 = 100）`);
   results.sort((a, b) => b.pct - a.pct);
   $('stats').innerHTML = `<span>期間: <b>${dates[0]} 〜 ${dates.at(-1)}</b>（始点 = 100）</span>` +
     results.map(({ c, pct }) => {

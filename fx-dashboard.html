@@ -113,7 +113,8 @@
       <span class="err" id="alert-msg"></span>
     </div>
     <div class="alert-wrap" id="alert-list"></div>
-    <div class="conv-note">判定はレート取得時（初回・自動更新・手動更新）に、ECB 参照レート（営業日ごとに1回更新）で行います。ページを開いている間だけ判定されます。前日比アラートは基準日ごとに1回知らせ、その後も監視を続けます。</div>
+    <div class="conv-note">判定はレート取得時（初回・自動更新・手動更新）に、ECB 参照レート（営業日ごとに1回更新）で行います。前日比アラートは基準日ごとに1回知らせ、その後も監視を続けます。</div>
+    <div class="conv-note" id="alert-bg" hidden></div>
     <div class="alert-history">
       <h3>発動履歴<span class="spacer"></span><button class="btn" id="history-clear">履歴を消去</button></h3>
       <ul id="alert-history"></ul>
@@ -140,7 +141,7 @@
       <button class="btn" id="zoom-reset" disabled>拡大リセット</button>
       <button class="btn" id="csv">CSV 保存</button>
     </div>
-    <div class="chart-wrap" id="chart-wrap"><canvas id="chart"></canvas></div>
+    <div class="chart-wrap" id="chart-wrap"><canvas id="chart" role="img" aria-label="為替チャート" aria-describedby="stats"></canvas></div>
     <div class="stats" id="stats"></div>
   </section>
 

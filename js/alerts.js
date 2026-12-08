@@ -3,9 +3,11 @@ import { MAX_HISTORY } from './config.js';
 import { $, store, fmt, esc, digitsFor, parseAmount } from './util.js';
 import { pairOf, pairLabel } from './pairs.js';
 import { state, cross } from './state.js';
-import { OP_LABEL, DIR_LABEL, DIR_TEXT, isPct, isMet, pctMet } from './alert-rules.js';
+import { OP_LABEL, DIR_LABEL, DIR_TEXT, isPct, isMet, evaluateAlerts, applyHits } from './alert-rules.js';
+import { mirrorAlerts, takeBackgroundHits, syncPeriodicCheck, BG_STATUS_TEXT } from './bg-sync.js';
 
-const saveAlerts = () => store.set('alerts', state.alerts);
+// 保存のたびに、ページを閉じている間の確認（SW）用の写しと登録も更新する（アラートが 0 件なら解除）
+const saveAlerts = () => { store.set('alerts', state.alerts); mirrorAlerts(state.alerts); syncBackgroundCheck(); };
 const pctCond = a => `前日比 ${DIR_LABEL[a.dir]}${fmt(a.pct)}% ${DIR_TEXT[a.dir]}`;
 const dayChg = p => { const v = cross(p, 'last'), b = cross(p, 'prev'); return (v - b) / b * 100; };
 const firedToday = a => isPct(a) && !!state.rates && a.lastHit === state.rates.date;
@@ -13,32 +15,42 @@ const firedToday = a => isPct(a) && !!state.rates && a.lastHit === state.rates.d
 // アラートを判定する。レート指定は達成時に 1 回だけ、前日比は基準日ごとに 1 回知らせる
 export function checkAlerts() {
   if (!state.rates) return;
-  const lines = [];
-  state.alerts.forEach(a => {
-    const p = pairOf(a.pair), v = cross(p, 'last');
-    if (isNaN(v)) return;
-    if (isPct(a)) {
-      if (a.lastHit === state.rates.date) return;
-      const chg = dayChg(p);
-      if (!pctMet(a, chg)) return;
-      Object.assign(a, { lastHit: state.rates.date, hitRate: v, hitChg: chg });
-      lines.push(`${pairLabel(p)} が前日比 ${chg > 0 ? '+' : ''}${fmt(chg)}% 動きました（${fmt(v, digitsFor(v))}、条件 ${DIR_LABEL[a.dir]}${fmt(a.pct)}%、基準日 ${a.lastHit}）`);
-      return;
-    }
-    if (a.status !== 'waiting' || !isMet(a, v)) return;
-    Object.assign(a, { status: 'hit', hitDate: state.rates.date, hitRate: v });
-    const dg = digitsFor(a.target);
-    lines.push(`${pairLabel(p)} が ${fmt(a.target, dg)} ${OP_LABEL[a.op]}になりました（${fmt(v, dg)}、基準日 ${a.hitDate}）`);
-  });
-  if (!lines.length) return;
+  const hits = evaluateAlerts(state.alerts, state.rates);
+  if (!hits.length) return;
+  applyHits(state.alerts, hits);
   saveAlerts();
   const now = Date.now();
-  state.history = [...lines.map(text => ({ at: now, text })), ...state.history].slice(0, MAX_HISTORY);
+  recordHits(hits.map(h => ({ at: now, text: h.text })));
+  if ('Notification' in window && Notification.permission === 'granted') hits.forEach(h => notify(h.text));
+}
+
+// 発動履歴とお知らせ欄に載せる（entries: { at, text }）
+function recordHits(entries) {
+  state.history = [...entries, ...state.history].slice(0, MAX_HISTORY);
   store.set('alertHistory', state.history);
   renderHistory();
-  $('alert-banner-list').innerHTML += lines.map(l => `<li>${esc(l)}</li>`).join('');
+  $('alert-banner-list').innerHTML += entries.map(e => `<li>${esc(e.text)}</li>`).join('');
   $('alert-banner').hidden = false;
-  if ('Notification' in window && Notification.permission === 'granted') lines.forEach(notify);
+}
+
+// ページを閉じている間に SW が発動させた分を取り込む（通知は SW が出し済み）。
+// 取り込んだ後は、今のアラートを写しに書き直す
+export async function applyBackgroundHits() {
+  const events = await takeBackgroundHits();
+  if (events.length) {
+    applyHits(state.alerts, events);
+    store.set('alerts', state.alerts);
+    recordHits(events.map(e => ({ at: e.at, text: `${e.text}（ページを閉じている間に確認）` })).sort((a, b) => b.at - a.at));
+    renderAlerts();
+  }
+  mirrorAlerts(state.alerts);
+}
+
+// ページを閉じている間の確認の登録・解除と、その状態の表示
+export async function syncBackgroundCheck() {
+  const status = await syncPeriodicCheck(state.alerts.length > 0);
+  $('alert-bg').textContent = BG_STATUS_TEXT[status] ?? '';
+  $('alert-bg').hidden = !$('alert-bg').textContent;
 }
 
 // Android の Chrome は new Notification() を受け付けない（例外になる）ので、

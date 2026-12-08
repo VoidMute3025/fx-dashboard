@@ -4,7 +4,9 @@
 //   1 ファイルずつ裏で入れ替えると新旧のモジュールが混ざって動かなくなるため。
 //   → 画面のファイルを変えたら、必ず VERSION を上げる（上げないと利用者に届かない）
 // ・レートとニュースの API: ネット優先。つながらなければ前回取得したデータを返す
-const VERSION = 'v10';
+const VERSION = 'v11';
+// アラートの判定と保存先（画面と共有）。globalThis.fxAlertCore に入る
+importScripts('./js/alert-core.js');
 const SHELL_CACHE = `fx-shell-${VERSION}`;
 const DATA_CACHE = 'fx-data-v2'; // 画面の更新で前回のデータが消えないよう、データ側は据え置き
 const LIBS = [
@@ -34,6 +36,8 @@ const SHELL = [
   './js/hash.js',
   './js/settings.js',
   './js/pwa.js',
+  './js/alert-core.js',
+  './js/bg-sync.js',
   './fx-icons/icon-192.png',
   './fx-icons/icon-512.png',
   './fx-icons/apple-touch-icon.png',
@@ -80,6 +84,60 @@ self.addEventListener('notificationclick', e => {
     return self.clients.openWindow(url);
   })());
 });
+
+/* ---------- ページを閉じている間のアラート確認（Periodic Background Sync） ----------
+   画面（js/bg-sync.js）が登録する。間隔はブラウザが決める（Chrome では最短 12 時間ほど）。
+   アラートは画面が IndexedDB に置いた写しを使い、発動したら通知して記録を残す（画面が開いたときに取り込む） */
+const RATES_API = 'https://api.frankfurter.dev/v1';
+self.addEventListener('periodicsync', e => {
+  if (e.tag === fxAlertCore.BG_TAG) e.waitUntil(checkAlertsInBackground());
+});
+
+async function checkAlertsInBackground() {
+  const { withStore, BG_DB, evaluateAlerts } = fxAlertCore;
+  const alerts = await withStore(BG_DB, 'readonly', s => { const r = s.get('alerts'); return () => r.result || []; });
+  if (!alerts.length) return [];
+  const rates = await fetchLatestRates();
+  if (!evaluateAlerts(alerts, rates).length) return [];
+  const hits = await recordBackgroundHits(rates);
+  if (self.Notification?.permission === 'granted') {
+    await Promise.all(hits.map(h => self.registration.showNotification('為替レートアラート', {
+      body: h.text, icon: './fx-icons/icon-192.png', badge: './fx-icons/icon-192.png', tag: `fx-alert-${h.id}-${h.date}`,
+    }).catch(() => {})));
+  }
+  return hits;
+}
+
+// 直近 2 営業日のレート（1円あたりの各通貨。画面の loadRates と同じ形）
+async function fetchLatestRates() {
+  const start = new Date(Date.now() - 10 * 864e5).toISOString().slice(0, 10);
+  const res = await fetch(`${RATES_API}/${start}..?base=JPY`);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = await res.json();
+  const dates = Object.keys(data.rates).sort();
+  const last = dates.at(-1), prev = dates.at(-2);
+  return { date: last, last: { ...data.rates[last], JPY: 1 }, prev: { ...data.rates[prev], JPY: 1 } };
+}
+
+// 写しを読み直して判定し、発動を写しと記録に書く（1 つのトランザクションで行い、画面の書き込みと混ざらないように）
+function recordBackgroundHits(rates) {
+  const { withStore, BG_DB, evaluateAlerts, applyHits, MAX_EVENTS } = fxAlertCore;
+  return withStore(BG_DB, 'readwrite', s => {
+    let hits = [];
+    const r = s.get('alerts');
+    r.onsuccess = () => {
+      const alerts = r.result || [];
+      hits = evaluateAlerts(alerts, rates);
+      if (!hits.length) return;
+      applyHits(alerts, hits);
+      s.put(alerts, 'alerts');
+      const q = s.get('events');
+      const at = Date.now();
+      q.onsuccess = () => s.put([...(q.result || []), ...hits.map(h => ({ ...h, at }))].slice(-MAX_EVENTS), 'events');
+    };
+    return () => hits;
+  });
+}
 
 const MAX_DATA_ENTRIES = 40;
 const RANGE_PATH = /^\/v1\/(\d{4}-\d{2}-\d{2})\.\.$/; // Frankfurter の期間指定 /v1/2026-11-27..

@@ -7,7 +7,7 @@
 - 主要 8 通貨の対円レートと前日比（クリックでチャートを切り替え）
 - 通貨換算（ECB 参照レートによる概算）
 - ウォッチリスト（任意の通貨ペア。ドラッグで並べ替え）
-- レートアラート（レート指定・前日比）。発動履歴と通知
+- レートアラート（レート指定・前日比）。発動履歴と通知。対応ブラウザでは、ページを閉じていても定期的に確認（下記）
 - チャート：単体（移動平均 25/75 日・ボリンジャーバンド・RSI）／比較（始点 = 100）。拡大・移動、CSV 保存
 - 為替ニュース：取得元を自動で切り替え、通貨で絞り込み、キーワード保存、既読表示
 - 表示状態を URL の `#` 以降に保存（例: `#pair=EURUSD&p=1Y&bb=1`）
@@ -37,6 +37,8 @@ js/                        JavaScript（ES モジュール）
   util.js                  汎用関数（保存・日付・数値表示・esc・safeUrl・getJSON など）
   pairs.js                 通貨ペアとクロスレート
   state.js                 画面全体の状態
+  alert-core.js            アラート判定・通貨ペア・IndexedDB の保存先（画面と SW で共有。import / export なし）
+  bg-sync.js               ページを閉じている間の確認の画面側（写しの保存・発動記録の取り込み・登録）
   indicators.js            移動平均・ボリンジャーバンド・RSI
   schedule.js              ECB の公表時刻の判定（自動更新の間引き）
   alert-rules.js           アラートの条件判定
@@ -47,7 +49,25 @@ js/                        JavaScript（ES モジュール）
 tests/                     テスト（ブラウザで実行）
 ```
 
-DOM や通信に依存しない関数は `config.js`・`util.js`・`pairs.js`・`indicators.js`・`schedule.js`・`alert-rules.js`・`validate.js`・`news-utils.js` に置き、テストから直接読み込めるようにしている。
+DOM や通信に依存しない関数は `config.js`・`util.js`・`pairs.js`・`alert-core.js`・`indicators.js`・`schedule.js`・`alert-rules.js`・`validate.js`・`news-utils.js` に置き、テストから直接読み込めるようにしている。
+
+## ページを閉じている間のアラート確認
+
+[Periodic Background Sync](https://developer.chrome.com/docs/capabilities/periodic-background-sync) で、ページを閉じていても Service Worker がレートを取得してアラートを判定し、通知する。
+
+- 使えるのは Chrome・Edge・Android 版 Chrome だけ。Firefox と Safari（iOS を含む）は未対応（[caniuse](https://caniuse.com/wf-periodic-background-sync)）
+- Chrome では、アプリとしてインストールしていて、サイトの利用状況（エンゲージメント）が十分なときに許可される
+- 確認の間隔はブラウザが決める（Chrome では最短 12 時間ほど）。ECB のレートは 1 日 1 回なので、この間隔でも十分
+- 登録はアラートがあり、通知が許可されているときだけ。アラートが 0 件になると解除する
+- 状態はアラート欄の説明文の下に表示される
+
+しくみ：
+
+1. Service Worker は localStorage を読めないので、画面はアラートを保存するたびに写しを IndexedDB（`fx-bg`）に書く
+2. `periodicsync` を受けた Service Worker は、写しのアラートを判定し、発動したら通知して、写しの状態と発動記録（`events`）を更新する
+3. 画面は開いたとき・タブに戻ったときに発動記録を取り込み、アラートの状態と発動履歴に反映する（同じアラートを二度知らせない）
+
+判定の処理は `js/alert-core.js` にまとめ、画面（ES モジュール）と Service Worker（`importScripts`）の両方から読み込む。
 
 ## ローカルで動かす
 
