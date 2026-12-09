@@ -4,7 +4,7 @@ import { ymd, daysAgo, esc, digitsFor, safeUrl, parseAmount, relTime } from '../
 import { pairOf, pairLabel, crossRate } from '../js/pairs.js';
 import { sma, bollinger, rsi } from '../js/indicators.js';
 import { berlinNow, nextBusinessDay, newRatesMayExist } from '../js/schedule.js';
-import { isMet, pctMet, evaluateAlerts, applyHits, DEFAULT_NOTIFY, isQuiet, notificationsFor } from '../js/alert-rules.js';
+import { isMet, pctMet, evaluateAlerts, applyHits, DEFAULT_NOTIFY, isQuiet, notificationsFor, nextAlertId } from '../js/alert-rules.js';
 import { CURRENCIES } from '../js/config.js';
 import { bgStore } from '../js/bg-sync.js';
 import { isPairKey, isAlert, SETTINGS, checkSettingsFile } from '../js/validate.js';
@@ -117,6 +117,15 @@ describe('alert-rules', () => {
     ok(!pctMet({ dir: 'up', pct: 1 }, -1.2));
     ok(pctMet({ dir: 'down', pct: 1 }, -1.2));
     ok(!pctMet({ dir: 'both', pct: 1 }, 0.5));
+  });
+  test('nextAlertId は作成時刻を使い、既存の id とは重ならない', () => {
+    eq(nextAlertId([], 1000), 1000);
+    eq(nextAlertId([{ id: 500 }], 1000), 1000);
+    eq(nextAlertId([{ id: 1000 }], 1000), 1001); // 同じミリ秒に 2 つ作った
+    eq(nextAlertId([{ id: 2000 }, { id: 1500 }], 1000), 2001); // 時計が戻った
+    const a = [];
+    for (let i = 0; i < 5; i++) a.push({ id: nextAlertId(a, 1000) });
+    eq(new Set(a.map(x => x.id)).size, 5);
   });
 });
 

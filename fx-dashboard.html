@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- 読み込み元と通信先を限定する（ニュースなど外部のデータに万一スクリプトが混ざっても動かないように）。
      インラインのスクリプトと style 属性は使えない。通信先を増やしたら connect-src にも足す -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data:; connect-src 'self' https://api.frankfurter.dev https://api.rss2json.com; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://api.frankfurter.dev https://api.rss2json.com; object-src 'none'; base-uri 'self'; form-action 'none'">
 <title>為替ダッシュボード</title>
 <meta name="description" content="主要通貨の対円レート・チャート・為替ニュースを 1 画面で見るダッシュボード。通貨換算、ウォッチリスト、レートアラート付き。オフラインでも前回のデータを表示。">
 <link rel="manifest" href="fx-dashboard.webmanifest">
@@ -17,11 +17,12 @@
 <meta name="apple-mobile-web-app-title" content="為替">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <script src="js/theme-boot.js"></script>
-<!-- integrity: 配信元で中身が書き換えられたら実行しない（バージョンを上げるときはハッシュも作り直す）
+<!-- vendor/ に同梱したライブラリ（Chart.js 4.4.1・hammerjs 2.0.8・chartjs-plugin-zoom 2.2.0。jsDelivr の配布物そのまま）
+     integrity: 中身が変わったら実行しない（バージョンを上げるときはファイルとハッシュを差し替える）
      defer: 表示を止めずに読み込む。defer とモジュール（js/main.js）は書いた順に実行されるので、main.js より前に読み込みが終わる -->
-<script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" integrity="sha384-9nhczxUqK87bcKHh20fSQcTGD4qq5GhayNYSYWqwBkINBhOfQLg/P5HG5lF1urn4" crossorigin="anonymous"></script>
-<script defer src="https://cdn.jsdelivr.net/npm/hammerjs@2.0.8/hammer.min.js" integrity="sha384-Cs3dgUx6+jDxxuqHvVH8Onpyj2LF1gKZurLDlhqzuJmUqVYMJ0THTWpxK5Z086Zm" crossorigin="anonymous"></script>
-<script defer src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.2.0/dist/chartjs-plugin-zoom.min.js" integrity="sha384-dwwI6ICEN/0ZQlS5owhUa/6ZzvwUPmjH45bFVCAcjgjTulbHJvlE+TGU3g1k0N3R" crossorigin="anonymous"></script>
+<script defer src="vendor/chart.umd.min.js" integrity="sha384-9nhczxUqK87bcKHh20fSQcTGD4qq5GhayNYSYWqwBkINBhOfQLg/P5HG5lF1urn4"></script>
+<script defer src="vendor/hammer.min.js" integrity="sha384-Cs3dgUx6+jDxxuqHvVH8Onpyj2LF1gKZurLDlhqzuJmUqVYMJ0THTWpxK5Z086Zm"></script>
+<script defer src="vendor/chartjs-plugin-zoom.min.js" integrity="sha384-dwwI6ICEN/0ZQlS5owhUa/6ZzvwUPmjH45bFVCAcjgjTulbHJvlE+TGU3g1k0N3R"></script>
 <link rel="stylesheet" href="fx-dashboard.css">
 </head>
 <body>

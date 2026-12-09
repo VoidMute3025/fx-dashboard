@@ -3,7 +3,7 @@ import { MAX_HISTORY } from './config.js';
 import { $, store, fmt, esc, digitsFor, parseAmount } from './util.js';
 import { pairOf, pairLabel } from './pairs.js';
 import { state, cross } from './state.js';
-import { OP_LABEL, DIR_LABEL, DIR_TEXT, isPct, isMet, evaluateAlerts, applyHits, DEFAULT_NOTIFY, notificationsFor } from './alert-rules.js';
+import { OP_LABEL, DIR_LABEL, DIR_TEXT, isPct, isMet, evaluateAlerts, applyHits, DEFAULT_NOTIFY, notificationsFor, nextAlertId } from './alert-rules.js';
 import { mirrorAlerts, mirrorNotify, takeBackgroundHits, syncPeriodicCheck, BG_STATUS_TEXT } from './bg-sync.js';
 
 // 保存のたびに、ページを閉じている間の確認（SW）用の写しと登録も更新する（アラートが 0 件なら解除）
@@ -204,7 +204,7 @@ export function addAlert() {
       msg.textContent = '同じアラートが登録済みです'; return;
     }
     msg.textContent = '';
-    commitAlert({ id: Date.now(), type: 'pct', pair, dir, pct: target, lastHit: null, hitRate: null, hitChg: null });
+    commitAlert({ id: nextAlertId(state.alerts), type: 'pct', pair, dir, pct: target, lastHit: null, hitRate: null, hitChg: null });
     checkAlerts(); // 今日の値動きがすでに条件を満たしていれば、その場で知らせる
     saveAlerts(); renderAlerts();
     return;
@@ -219,7 +219,7 @@ export function addAlert() {
     msg.textContent = '同じアラートが登録済みです'; return;
   }
   msg.textContent = '';
-  commitAlert({ id: Date.now(), pair, op, target, status: 'waiting', hitDate: null, hitRate: null });
+  commitAlert({ id: nextAlertId(state.alerts), pair, op, target, status: 'waiting', hitDate: null, hitRate: null });
   saveAlerts(); renderAlerts();
 }
 

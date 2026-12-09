@@ -73,10 +73,26 @@ const fmtMoney = (v, code) => v.toLocaleString('ja-JP', { maximumFractionDigits:
 // 1 単位あたりのレート表示用：小さい値は桁を増やす
 const fmtRate = v => v.toLocaleString('ja-JP', { maximumSignificantDigits: 6, minimumSignificantDigits: 4 });
 
+// 入力欄の保存は、打ち終わってから 1 回だけ行う（1 文字ごとに localStorage に書かない）。
+// 保存前にページを閉じても失わないよう、pagehide でも書く
+const CONV_SAVE_DELAY = 500;
+let convTimer = 0;
+const saveConv = () => {
+  clearTimeout(convTimer); convTimer = 0;
+  store.set('conv', { amount: $('conv-amount').value, from: $('conv-from').value, to: $('conv-to').value });
+};
+const queueSaveConv = () => { clearTimeout(convTimer); convTimer = setTimeout(saveConv, CONV_SAVE_DELAY); };
+// flush: 保留中の保存をすぐ行う（書き出しの前）／ cancel: 取り消す（読み込んだ設定を古い値で上書きしないよう、読み込みの前）
+export const convSave = {
+  flush: () => { if (convTimer) saveConv(); },
+  cancel: () => { clearTimeout(convTimer); convTimer = 0; },
+};
+addEventListener('pagehide', convSave.flush);
+
 export function renderConverter() {
   const from = $('conv-from').value, to = $('conv-to').value;
   const amount = parseAmount($('conv-amount').value);
-  store.set('conv', { amount: $('conv-amount').value, from, to });
+  queueSaveConv();
   if (!state.yen) { $('conv-result').textContent = 'レート取得待ち…'; return; }
   if (isNaN(amount)) {
     $('conv-result').innerHTML = '<span class="err">金額を数値で入力してください</span>';

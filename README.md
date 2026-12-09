@@ -22,7 +22,7 @@
 |---|---|---|
 | レート | [Frankfurter API](https://frankfurter.dev/) | 欧州中央銀行（ECB）の参照レート。営業日の 16:00（中央ヨーロッパ時間）ごろに 1 日 1 回更新（[ECB](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html)） |
 | ニュース | Bing ニュース → Google ニュース → Yahoo!ニュース（経済）の RSS | [rss2json](https://rss2json.com/) 経由で取得 |
-| チャート描画 | Chart.js 4.4.1、chartjs-plugin-zoom 2.2.0、hammerjs 2.0.8 | jsDelivr から SRI（integrity）付きで読み込み |
+| チャート描画 | Chart.js 4.4.1、chartjs-plugin-zoom 2.2.0、hammerjs 2.0.8 | `vendor/` に同梱（jsDelivr の配布物そのまま）。SRI（integrity）付きで読み込む |
 
 ## ファイル構成
 
@@ -32,6 +32,7 @@ fx-dashboard.css           スタイル
 fx-dashboard.webmanifest   PWA の設定
 fx-sw.js                   Service Worker（キャッシュ・オフライン・通知クリック）
 fx-icons/                  アイコン
+vendor/                    同梱ライブラリ（Chart.js・hammerjs・chartjs-plugin-zoom）
 index.html                 fx-dashboard.html へ転送
 js/                        JavaScript（ES モジュール）
   theme-boot.js            描画前にテーマを決める（head で同期読み込み。モジュールではない）
@@ -92,7 +93,7 @@ Node.js などは不要。上と同じように http で配信し、ブラウザ
 - `tests/harness.js` … 小さなテスト実行器（`describe` / `test` / `eq` / `near` / `ok` / `throws`）
 - `tests/unit-tests.js` … テスト本体
 - `tests/e2e.mjs` … 画面の E2E テスト（Playwright。下記の CI で実行）。レートとニュースの API を固定データに置き換え、時計も固定して、表示・換算・アラートの追加と削除・ニュースの自動更新（折りたたみ中は止まる）・`#` からの状態の復元を確かめる
-- `tests/check-sw.py` … `fx-sw.js` の `SHELL` の漏れと `VERSION` の上げ忘れを調べる（Python 3 の標準ライブラリだけで動く）
+- `tests/check-sw.py` … `fx-sw.js` の `SHELL` の漏れ、`VERSION` の上げ忘れ、同梱ライブラリの `integrity` のずれを調べる（Python 3 の標準ライブラリだけで動く）
 
 `tests/` は Service Worker の対象外なので、常に最新のファイルで実行される。
 
@@ -120,10 +121,10 @@ Service Worker は画面のファイルを **版（`fx-sw.js` の `VERSION`）�
 
 1. HTML・CSS・`js/` のどれかを変えたら、`fx-sw.js` の `VERSION` を上げる（例: `v10` → `v11`）。**上げないと利用者に届かない。**
 2. `js/` にファイルを足したり消したりしたら、`fx-sw.js` の `SHELL` の一覧も合わせる（漏れるとオフラインで動かない）。
-3. CDN のライブラリのバージョンを変えたら、`fx-dashboard.html` の `integrity` と `fx-sw.js` の `LIBS` も更新する。
+3. ライブラリのバージョンを変えたら、`vendor/` のファイルを差し替え、`fx-dashboard.html` の `integrity` と `fx-sw.js` の `LIBS` も更新する。`vendor/` は改行を変換しない設定（`.gitattributes`）にしてある（変換されるとハッシュが合わなくなる）。
 4. 通信先や読み込み元を増やしたら、`fx-dashboard.html` の Content-Security-Policy（`<meta>`）にも足す。インラインの `<script>` と `style="…"` 属性は CSP で止まるので使わない（色などは JS で `element.style` に入れる）。
 
-1 と 2 の漏れは CI（`tests/check-sw.py`）が検出する。push の前に手元で `python tests/check-sw.py HEAD` を実行しても確かめられる。
+1 と 2 の漏れ、3 の `integrity` のずれは CI（`tests/check-sw.py`）が検出する。push の前に手元で `python tests/check-sw.py HEAD` を実行しても確かめられる。
 
 利用者の画面では、新しい版の Service Worker に切り替わると「新しいバージョンがあります」と表示され、［再読み込み］で反映される。ホーム画面から開きっぱなしの場合も、タブに戻ったとき（前回の確認から 1 時間以上たっていれば）更新を確かめる。
 

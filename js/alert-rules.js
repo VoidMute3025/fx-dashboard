@@ -5,3 +5,7 @@ import './alert-core.js';
 export const { OP_LABEL, DIR_LABEL, isPct, isMet, pctMet, evaluateAlerts, applyHits,
   DEFAULT_NOTIFY, isQuiet, notificationsFor } = globalThis.fxAlertCore;
 export const DIR_TEXT = { both: '以上（上下とも）', up: '以上上昇', down: '以上下落' };
+
+// 新しいアラートの id。基本は作成時刻（ミリ秒）だが、同じミリ秒に作っても、
+// 時計が戻っても、既存の id と重ならないよう、既存の最大値より必ず大きくする
+export const nextAlertId = (alerts, now = Date.now()) => Math.max(now, ...alerts.map(a => a.id + 1));

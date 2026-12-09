@@ -1,7 +1,7 @@
 // 画面の E2E テスト（CI 用）。レートとニュースの API は固定データで置き換え、時計も固定する
 // 使い方: リポジトリ直下で静的サーバーを起動してから
 //   node tests/e2e.mjs [http://localhost:8000/fx-dashboard.html]
-// Chart.js などの CDN（jsDelivr）は本物を読み込む
+// Chart.js などは vendor/ に同梱しているので、外部への通信なしで動く
 import { chromium } from 'playwright';
 
 const URL_ = process.argv[2] || 'http://localhost:8000/fx-dashboard.html';

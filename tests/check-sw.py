@@ -5,10 +5,13 @@
   python tests/check-sw.py <基準の commit>  一覧の検査に加えて、版（VERSION）の上げ忘れも調べる
 
 調べること:
-  1. js/ の .js がすべて SHELL に入っているか（漏れるとオフラインで動かない）
+  1. js/ と vendor/ の .js がすべて SHELL（LIBS を含む）に入っているか（漏れるとオフラインで動かない）
   2. SHELL に書いたローカルのファイルが実在するか（無いと install が失敗する）
-  3. 基準の commit から SHELL のファイルが変わったのに VERSION が同じでないか（同じだと利用者に届かない）
+  3. fx-dashboard.html の integrity が、同梱したファイルの中身と一致するか（ずれると読み込まれない）
+  4. 基準の commit から SHELL のファイルが変わったのに VERSION が同じでないか（同じだと利用者に届かない）
 """
+import base64
+import hashlib
 import re
 import subprocess
 import sys
@@ -19,14 +22,22 @@ SW = 'fx-sw.js'
 
 
 def parse_sw(text):
+    """VERSION と、install でキャッシュするローカルのファイル（SHELL と、そこに展開する LIBS）を返す"""
     m = re.search(r"const VERSION = '([^']+)'", text)
     if not m:
         raise ValueError(f'{SW} に VERSION が見つかりません')
-    block = re.search(r'const SHELL = \[(.*?)\];', text, re.S)
-    if not block:
-        raise ValueError(f'{SW} に SHELL が見つかりません')
-    shell = [p[2:] for p in re.findall(r"'(\./[^']+)'", block.group(1))]
+    shell = []
+    for name in ('SHELL', 'LIBS'):
+        block = re.search(rf'const {name} = \[(.*?)\];', text, re.S)
+        if block:
+            shell += [p[2:] for p in re.findall(r"'(\./[^']+)'", block.group(1))]
+        elif name == 'SHELL':
+            raise ValueError(f'{SW} に SHELL が見つかりません')
     return m.group(1), shell
+
+
+def sri(path):
+    return 'sha384-' + base64.b64encode(hashlib.sha384(path.read_bytes()).digest()).decode()
 
 
 def git(*args):
@@ -37,12 +48,23 @@ def main():
     errors = []
     version, shell = parse_sw((ROOT / SW).read_text(encoding='utf-8'))
 
-    for js in sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / 'js').glob('*.js')):
-        if js not in shell:
-            errors.append(f'{js} が {SW} の SHELL にありません')
+    for d in ('js', 'vendor'):
+        for js in sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / d).glob('*.js')):
+            if js not in shell:
+                errors.append(f'{js} が {SW} の SHELL（LIBS）にありません')
     for f in shell:
         if not (ROOT / f).is_file():
             errors.append(f'SHELL の {f} が存在しません')
+
+    # 画面が integrity 付きで読み込むファイルは、ハッシュが中身と一致するか
+    html = (ROOT / 'fx-dashboard.html').read_text(encoding='utf-8')
+    for src, want in re.findall(r'<script[^>]*\ssrc="([^"]+)"[^>]*\sintegrity="([^"]+)"', html):
+        if '://' in src:
+            continue
+        if not (ROOT / src).is_file():
+            errors.append(f'fx-dashboard.html の {src} が存在しません')
+        elif sri(ROOT / src) != want:
+            errors.append(f'{src} の integrity が中身と一致しません')
 
     base = sys.argv[1] if len(sys.argv) > 1 else ''
     if base and set(base) != {'0'}:
