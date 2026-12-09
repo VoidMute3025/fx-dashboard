@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>為替ダッシュボード</title>
+<meta name="description" content="主要通貨の対円レート・チャート・為替ニュースを 1 画面で見るダッシュボード。通貨換算、ウォッチリスト、レートアラート付き。オフラインでも前回のデータを表示。">
 <link rel="manifest" href="fx-dashboard.webmanifest">
 <link rel="icon" type="image/png" href="fx-icons/icon-192.png">
 <link rel="apple-touch-icon" href="fx-icons/apple-touch-icon.png">
@@ -21,10 +22,11 @@
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   })();
 </script>
-<!-- integrity: 配信元で中身が書き換えられたら実行しない（バージョンを上げるときはハッシュも作り直す） -->
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" integrity="sha384-9nhczxUqK87bcKHh20fSQcTGD4qq5GhayNYSYWqwBkINBhOfQLg/P5HG5lF1urn4" crossorigin="anonymous"></script>
-<script src="https://cdn.jsdelivr.net/npm/hammerjs@2.0.8/hammer.min.js" integrity="sha384-Cs3dgUx6+jDxxuqHvVH8Onpyj2LF1gKZurLDlhqzuJmUqVYMJ0THTWpxK5Z086Zm" crossorigin="anonymous"></script>
-<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.2.0/dist/chartjs-plugin-zoom.min.js" integrity="sha384-dwwI6ICEN/0ZQlS5owhUa/6ZzvwUPmjH45bFVCAcjgjTulbHJvlE+TGU3g1k0N3R" crossorigin="anonymous"></script>
+<!-- integrity: 配信元で中身が書き換えられたら実行しない（バージョンを上げるときはハッシュも作り直す）
+     defer: 表示を止めずに読み込む。defer とモジュール（js/main.js）は書いた順に実行されるので、main.js より前に読み込みが終わる -->
+<script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" integrity="sha384-9nhczxUqK87bcKHh20fSQcTGD4qq5GhayNYSYWqwBkINBhOfQLg/P5HG5lF1urn4" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/hammerjs@2.0.8/hammer.min.js" integrity="sha384-Cs3dgUx6+jDxxuqHvVH8Onpyj2LF1gKZurLDlhqzuJmUqVYMJ0THTWpxK5Z086Zm" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.2.0/dist/chartjs-plugin-zoom.min.js" integrity="sha384-dwwI6ICEN/0ZQlS5owhUa/6ZzvwUPmjH45bFVCAcjgjTulbHJvlE+TGU3g1k0N3R" crossorigin="anonymous"></script>
 <link rel="stylesheet" href="fx-dashboard.css">
 </head>
 <body>
@@ -58,7 +60,17 @@
 <main>
   <section class="rates" data-sec="rates">
     <h2><button class="sec-toggle">主要通貨（対円）</button><span class="stamp" id="rates-stamp"></span><span class="spacer"></span><button class="btn" id="reload-rates">更新</button></h2>
-    <div class="rate-grid" id="rate-grid"><div class="msg">レートを取得中…</div></div>
+    <!-- 取得前もカード 8 枚分の高さを確保して、届いたときに下の欄が動かないようにする（rates.js で置き換える） -->
+    <div class="rate-grid" id="rate-grid">
+      <div class="rate-ph"><div class="pair">レートを取得中…</div><div class="val">—</div><div class="chg">&nbsp;</div></div>
+      <div class="rate-ph" aria-hidden="true"><div class="pair">&nbsp;</div><div class="val">—</div><div class="chg">&nbsp;</div></div>
+      <div class="rate-ph" aria-hidden="true"><div class="pair">&nbsp;</div><div class="val">—</div><div class="chg">&nbsp;</div></div>
+      <div class="rate-ph" aria-hidden="true"><div class="pair">&nbsp;</div><div class="val">—</div><div class="chg">&nbsp;</div></div>
+      <div class="rate-ph" aria-hidden="true"><div class="pair">&nbsp;</div><div class="val">—</div><div class="chg">&nbsp;</div></div>
+      <div class="rate-ph" aria-hidden="true"><div class="pair">&nbsp;</div><div class="val">—</div><div class="chg">&nbsp;</div></div>
+      <div class="rate-ph" aria-hidden="true"><div class="pair">&nbsp;</div><div class="val">—</div><div class="chg">&nbsp;</div></div>
+      <div class="rate-ph" aria-hidden="true"><div class="pair">&nbsp;</div><div class="val">—</div><div class="chg">&nbsp;</div></div>
+    </div>
   </section>
 
   <section class="converter" data-sec="converter">
@@ -70,8 +82,9 @@
       <select id="conv-to" aria-label="換算先の通貨"></select>
     </div>
     <div class="conv-result" id="conv-result">—</div>
-    <div class="conv-rate" id="conv-rate"></div>
-    <div class="conv-all" id="conv-all"></div>
+    <!-- 取得前も 1 行分・8 通貨分の高さを確保する（rates.js で置き換える） -->
+    <div class="conv-rate" id="conv-rate">&nbsp;</div>
+    <div class="conv-all" id="conv-all"><span>&nbsp;</span><span>&nbsp;</span><span>&nbsp;</span><span>&nbsp;</span><span>&nbsp;</span><span>&nbsp;</span><span>&nbsp;</span><span>&nbsp;</span></div>
     <div class="conv-note" id="conv-note">ECB 参照レートによる概算です。銀行や両替所の手数料・スプレッドは含みません。</div>
   </section>
 
@@ -128,7 +141,7 @@
         <button class="btn" data-mode="single">単体</button>
         <button class="btn" data-mode="compare">比較</button>
       </span>
-      <select id="pair"></select>
+      <select id="pair" aria-label="チャートの通貨ペア"></select>
       <span class="seg" id="periods"></span>
       <label class="toggle" id="ma-wrap"><input type="checkbox" id="ma"> 移動平均（25日・75日）</label>
       <label class="toggle" id="bb-wrap"><input type="checkbox" id="bb"> ボリンジャーバンド（20日・±2σ）</label>

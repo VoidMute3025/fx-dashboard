@@ -4,9 +4,10 @@
 //   1 ファイルずつ裏で入れ替えると新旧のモジュールが混ざって動かなくなるため。
 //   → 画面のファイルを変えたら、必ず VERSION を上げる（上げないと利用者に届かない）
 // ・レートとニュースの API: ネット優先。つながらなければ前回取得したデータを返す
-const VERSION = 'v11';
+const VERSION = 'v13';
 // アラートの判定と保存先（画面と共有）。globalThis.fxAlertCore に入る
-importScripts('./js/alert-core.js');
+// キャッシュの判定（テストと共有）。globalThis.fxSwCore に入る
+importScripts('./js/alert-core.js', './js/sw-core.js');
 const SHELL_CACHE = `fx-shell-${VERSION}`;
 const DATA_CACHE = 'fx-data-v2'; // 画面の更新で前回のデータが消えないよう、データ側は据え置き
 const LIBS = [
@@ -38,6 +39,7 @@ const SHELL = [
   './js/pwa.js',
   './js/alert-core.js',
   './js/bg-sync.js',
+  './js/sw-core.js',
   './fx-icons/icon-192.png',
   './fx-icons/icon-512.png',
   './fx-icons/apple-touch-icon.png',
@@ -140,7 +142,6 @@ function recordBackgroundHits(rates) {
 }
 
 const MAX_DATA_ENTRIES = 40;
-const RANGE_PATH = /^\/v1\/(\d{4}-\d{2}-\d{2})\.\.$/; // Frankfurter の期間指定 /v1/2026-11-27..
 
 async function networkFirst(req) {
   const cache = await caches.open(DATA_CACHE);
@@ -157,34 +158,18 @@ async function networkFirst(req) {
 
 // 期間指定の URL は開始日が毎日変わるので、同じ条件で開始日がいちばん近いキャッシュを返す
 async function closestRange(cache, req) {
-  const url = new URL(req.url);
-  const m = url.pathname.match(RANGE_PATH);
-  if (!m) return null;
-  const want = Date.parse(m[1]);
-  let best = null, bestDiff = Infinity;
-  for (const k of await cache.keys()) {
-    const u = new URL(k.url);
-    const km = u.pathname.match(RANGE_PATH);
-    if (!km || u.hostname !== url.hostname || u.search !== url.search) continue;
-    const diff = Math.abs(Date.parse(km[1]) - want);
-    if (diff < bestDiff) { best = k; bestDiff = diff; }
-  }
+  if (!fxSwCore.RANGE_PATH.test(new URL(req.url).pathname)) return null;
+  const best = fxSwCore.pickClosestRange(req.url, (await cache.keys()).map(k => k.url));
   return best ? cache.match(best) : null;
 }
 
 // 古いものから消して件数を抑える（keys() は追加順）
 async function trimCache(cache) {
-  const keys = await cache.keys();
-  for (const k of keys.slice(0, Math.max(0, keys.length - MAX_DATA_ENTRIES))) await cache.delete(k);
+  for (const k of fxSwCore.keysToTrim(await cache.keys(), MAX_DATA_ENTRIES)) await cache.delete(k);
 }
 
-// ?fbclid=… などが付いても同じファイルとして扱うため、? と # 以降を除いた URL をキーにする
-function shellKey(u) {
-  const key = new URL(u, self.location.href);
-  key.search = '';
-  key.hash = '';
-  return key.href;
-}
+// ?fbclid=… などが付いても同じファイルとして扱う
+const shellKey = u => fxSwCore.shellKey(u, self.location.href);
 const SHELL_URLS = new Set(SHELL.map(shellKey));
 
 // 画面のファイル: この版のキャッシュを返す。入れ替えは VERSION を上げたときの install でまとめて行う

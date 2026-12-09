@@ -1,5 +1,7 @@
 # 為替ダッシュボード（fx-dashboard）
 
+[![テスト](https://github.com/yendo3670/fx-dashboard/actions/workflows/test.yml/badge.svg)](https://github.com/yendo3670/fx-dashboard/actions/workflows/test.yml)
+
 主要通貨の対円レート、チャート、為替ニュースを 1 画面で見る PWA。ビルド不要の静的ファイルだけで動く。
 
 ## 主な機能
@@ -38,6 +40,7 @@ js/                        JavaScript（ES モジュール）
   pairs.js                 通貨ペアとクロスレート
   state.js                 画面全体の状態
   alert-core.js            アラート判定・通貨ペア・IndexedDB の保存先（画面と SW で共有。import / export なし）
+  sw-core.js               SW のキャッシュ判定（キーの正規化・近い期間の選択・件数の制限。SW とテストで共有。import / export なし）
   bg-sync.js               ページを閉じている間の確認の画面側（写しの保存・発動記録の取り込み・登録）
   indicators.js            移動平均・ボリンジャーバンド・RSI
   schedule.js              ECB の公表時刻の判定（自動更新の間引き）
@@ -47,9 +50,10 @@ js/                        JavaScript（ES モジュール）
   chart.js / rates.js / watch.js / alerts.js / news.js / hash.js / settings.js / pwa.js
                            各セクションの処理
 tests/                     テスト（ブラウザで実行）
+.github/workflows/test.yml テストの自動実行（GitHub Actions）
 ```
 
-DOM や通信に依存しない関数は `config.js`・`util.js`・`pairs.js`・`alert-core.js`・`indicators.js`・`schedule.js`・`alert-rules.js`・`validate.js`・`news-utils.js` に置き、テストから直接読み込めるようにしている。
+DOM や通信に依存しない関数は `config.js`・`util.js`・`pairs.js`・`alert-core.js`・`sw-core.js`・`indicators.js`・`schedule.js`・`alert-rules.js`・`validate.js`・`news-utils.js` に置き、テストから直接読み込めるようにしている。
 
 ## ページを閉じている間のアラート確認
 
@@ -87,6 +91,18 @@ Node.js などは不要。上と同じように http で配信し、ブラウザ
 - `tests/unit-tests.js` … テスト本体
 
 `tests/` は Service Worker の対象外なので、常に最新のファイルで実行される。
+
+### 自動実行（CI）
+
+push と pull request のたびに GitHub Actions（`.github/workflows/test.yml`）が同じテストを実行する。Ubuntu 上で `python3 -m http.server` を起動し、Playwright のヘッドレス Chromium で `tests/index.html` を開いて、`tests/run-headless.mjs` が結果を判定する。失敗したテストかコンソールエラーがあればジョブが失敗する。結果は上のバッジと GitHub の Actions タブで確認できる。
+
+手元で同じことをするなら（Node.js が必要）：
+
+```
+npm install --no-save playwright && npx playwright install chromium
+python -m http.server 8000
+node tests/run-headless.mjs
+```
 
 ## 公開（更新）するとき
 

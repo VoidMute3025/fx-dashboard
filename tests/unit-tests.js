@@ -11,6 +11,8 @@ import { isPairKey, isAlert, SETTINGS, checkSettingsFile } from '../js/validate.
 import { realLink, titleKey, dedupe, parseFeed, newsSourceNote } from '../js/news-utils.js';
 import { hashFor, parseHash } from '../js/hash.js';
 import { csvCell } from '../js/chart.js';
+import '../js/sw-core.js'; // globalThis.fxSwCore（SW と共有）
+const { shellKey, pickClosestRange, keysToTrim } = globalThis.fxSwCore;
 
 describe('util', () => {
   test('ymd は端末のローカル日付（深夜でも前日にならない）', () => eq(ymd(new Date(2026, 0, 5, 1, 0)), '2026-01-05'));
@@ -277,5 +279,30 @@ describe('chart', () => {
     eq(csvCell('a,b'), '"a,b"');
     eq(csvCell('say "hi"'), '"say ""hi"""');
     eq(csvCell(1.5), '1.5');
+  });
+});
+
+describe('sw-core（SW のキャッシュ判定）', () => {
+  const BASE = 'https://example.com/fx/fx-sw.js';
+  const API = 'https://api.frankfurter.dev/v1';
+  test('shellKey は ? と # を落とし、相対パスを解決する', () => {
+    eq(shellKey('./fx-dashboard.html?fbclid=abc#pair=usdjpy', BASE), 'https://example.com/fx/fx-dashboard.html');
+    eq(shellKey('./js/main.js', BASE), 'https://example.com/fx/js/main.js');
+  });
+  test('shellKey は別オリジンの URL をそのまま使う', () =>
+    eq(shellKey('https://cdn.jsdelivr.net/npm/x.js?v=1', BASE), 'https://cdn.jsdelivr.net/npm/x.js'));
+  test('pickClosestRange は開始日がいちばん近いものを選ぶ', () => {
+    const keys = [`${API}/2026-11-01..?base=JPY`, `${API}/2026-11-25..?base=JPY`, `${API}/2026-12-20..?base=JPY`];
+    eq(pickClosestRange(`${API}/2026-11-27..?base=JPY`, keys), keys[1]);
+  });
+  test('pickClosestRange は条件・ホストが違うもの、期間指定でないものを選ばない', () => {
+    const keys = [`${API}/2026-11-27..?base=USD`, `https://other.example/v1/2026-11-27..?base=JPY`, `${API}/latest?base=JPY`];
+    eq(pickClosestRange(`${API}/2026-11-27..?base=JPY`, keys), null);
+  });
+  test('pickClosestRange は期間指定でない URL に null を返す', () =>
+    eq(pickClosestRange(`${API}/latest?base=JPY`, [`${API}/latest?base=JPY`]), null));
+  test('keysToTrim は古い順に超過分だけ返す', () => {
+    eq(keysToTrim([1, 2, 3, 4, 5], 3), [1, 2]);
+    eq(keysToTrim([1, 2], 3), []);
   });
 });
