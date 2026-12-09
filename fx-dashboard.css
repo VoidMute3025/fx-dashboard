@@ -87,8 +87,9 @@ section.collapsed > :not(h2) { display: none !important; }
 .watch-add .err { font-size: 12px; }
 .rate.watch { padding: 0; display: flex; flex-direction: column; }
 .rate.watch .watch-main { flex: 1; padding: 10px 12px 4px; background: transparent; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.watch-loading { min-height: 108px; } /* ウォッチリストのカード 1 段分。取得後に中身が入れ替わっても下の欄が動かないように */
 .watch-tools { display: flex; justify-content: flex-end; gap: 2px; padding: 0 6px 6px; }
-.watch-tools button { background: transparent; border: 0; color: var(--muted); cursor: pointer; font-size: 12px; padding: 2px 6px; border-radius: 4px; }
+.watch-tools button { background: transparent; border: 0; color: var(--muted); cursor: pointer; font-size: 12px; padding: 2px 6px; border-radius: 4px; min-width: 24px; min-height: 24px; } /* 押しやすさの目安 24px 以上 */
 .watch-tools button:hover:not(:disabled) { color: var(--text); background: var(--line); }
 .watch-tools button:disabled { opacity: .3; cursor: default; }
 .alerts { grid-column: 1 / -1; }
