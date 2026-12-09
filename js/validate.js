@@ -12,6 +12,7 @@ export const isDateStr = v => isStr(v) && /^\d{4}-\d{2}-\d{2}$/.test(v);
 export const orNull = check => v => v === null || v === undefined || check(v);
 export const isTime = v => isNum(v) && !isNaN(new Date(v).getTime()); // toISOString が例外にならない範囲
 export const isCurCode = v => CURRENCIES.some(c => c.code === v);
+export const isHour = v => Number.isInteger(v) && v >= 0 && v <= 23;
 
 // アラート 1 件の形。描画や判定で使う項目がすべて正しい型か確かめる（壊れたファイルで画面が止まらないように）
 export const isAlert = a => isObj(a) && isNum(a.id) && isPairKey(a.pair) && (isPct(a)
@@ -31,7 +32,10 @@ export const SETTINGS = {
   alertHistory: v => Array.isArray(v) && v.every(h => isObj(h) && isTime(h.at) && isStr(h.text)),
   collapsed: isStrArr,
   conv: v => isObj(v) && isStr(v.amount) && [v.from, v.to].every(c => CONV_CODES.some(x => x.code === c)),
-  newsSaved: isStrArr, newsCur: v => v === 'all' || (isStr(v) && Object.hasOwn(CUR_WORDS, v)), // in だと toString なども通る newsRead: isStrArr,
+  newsSaved: isStrArr,
+  newsCur: v => v === 'all' || (isStr(v) && Object.hasOwn(CUR_WORDS, v)), // in だと toString なども通る
+  newsRead: isStrArr,
+  notify: v => isObj(v) && orNull(isHour)(v.quietFrom) && orNull(isHour)(v.quietTo) && isBool(v.group),
 };
 
 // 読み込んだ JSON のうち、使える項目と使えない項目に分ける（形が違えば例外）

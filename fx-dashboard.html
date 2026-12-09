@@ -3,6 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- 読み込み元と通信先を限定する（ニュースなど外部のデータに万一スクリプトが混ざっても動かないように）。
+     インラインのスクリプトと style 属性は使えない。通信先を増やしたら connect-src にも足す -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data:; connect-src 'self' https://api.frankfurter.dev https://api.rss2json.com; object-src 'none'; base-uri 'self'; form-action 'none'">
 <title>為替ダッシュボード</title>
 <meta name="description" content="主要通貨の対円レート・チャート・為替ニュースを 1 画面で見るダッシュボード。通貨換算、ウォッチリスト、レートアラート付き。オフラインでも前回のデータを表示。">
 <link rel="manifest" href="fx-dashboard.webmanifest">
@@ -13,15 +16,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="為替">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<script>
-  // 描画前にテーマを決めて、読み込み時のちらつきを防ぐ（auto は OS の設定に従う）
-  (() => {
-    let pref = 'auto';
-    try { pref = JSON.parse(localStorage.getItem('fx:theme')) || 'auto'; } catch {}
-    const dark = pref === 'dark' || (pref === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
-    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  })();
-</script>
+<script src="js/theme-boot.js"></script>
 <!-- integrity: 配信元で中身が書き換えられたら実行しない（バージョンを上げるときはハッシュも作り直す）
      defer: 表示を止めずに読み込む。defer とモジュール（js/main.js）は書いた順に実行されるので、main.js より前に読み込みが終わる -->
 <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" integrity="sha384-9nhczxUqK87bcKHh20fSQcTGD4qq5GhayNYSYWqwBkINBhOfQLg/P5HG5lF1urn4" crossorigin="anonymous"></script>
@@ -73,6 +68,7 @@
       <div class="rate-ph"><div class="pair">CNY/JPY・人民元</div><div class="val">—</div><div class="chg">取得中…</div></div>
       <div class="rate-ph"><div class="pair">100KRW/JPY・韓国ウォン</div><div class="val">—</div><div class="chg">取得中…</div></div>
     </div>
+    <div class="conv-note">欧州中央銀行（ECB）が営業日ごとに 1 回（中央ヨーロッパ時間 16 時ごろ）公表する参照レートです。リアルタイムの値ではなく、土日や休業日は前の営業日の値のままです。前日比は 1 つ前の営業日との比較です。</div>
   </section>
 
   <section class="converter" data-sec="converter">
@@ -126,11 +122,19 @@
         <option value="down">以上下落したら</option>
       </select>
       <button class="btn" id="alert-add">追加</button>
+      <button class="btn" id="alert-cancel" hidden>キャンセル</button>
       <span class="err" id="alert-msg"></span>
     </div>
     <div class="alert-wrap" id="alert-list"></div>
     <div class="conv-note">判定はレート取得時（初回・自動更新・手動更新）に、ECB 参照レート（営業日ごとに1回更新）で行います。前日比アラートは基準日ごとに1回知らせ、その後も監視を続けます。</div>
     <div class="conv-note" id="alert-bg" hidden></div>
+    <div class="notify-prefs">
+      <label>通知しない時間帯 <select id="quiet-from" aria-label="通知しない時間帯の開始"></select></label>
+      <span>〜</span>
+      <select id="quiet-to" aria-label="通知しない時間帯の終了"></select>
+      <label class="toggle"><input type="checkbox" id="notify-group"> 同時に発動したものは 1 件の通知にまとめる</label>
+    </div>
+    <div class="conv-note">通知しない時間帯に発動したものは、通知を出さずに発動履歴とお知らせ欄に載せます。</div>
     <div class="alert-history">
       <h3>発動履歴<span class="spacer"></span><button class="btn" id="history-clear">履歴を消去</button></h3>
       <ul id="alert-history"></ul>
@@ -155,10 +159,13 @@
       <span><span class="lg">Ctrl＋ホイールで拡大・ドラッグで移動</span><span class="sm">2本指で拡大・ドラッグで移動</span></span>
       <span class="spacer"></span>
       <button class="btn" id="zoom-reset" disabled>拡大リセット</button>
+      <button class="btn" id="table-toggle" aria-expanded="false" aria-controls="chart-table">表で見る</button>
       <button class="btn" id="csv">CSV 保存</button>
     </div>
     <div class="chart-wrap" id="chart-wrap"><canvas id="chart" role="img" aria-label="為替チャート" aria-describedby="stats"></canvas></div>
     <div class="stats" id="stats"></div>
+    <!-- 表示中（拡大中ならその範囲）の数値。chart.js の renderTable で作る -->
+    <div class="chart-table" id="chart-table" role="region" aria-label="チャートの数値" tabindex="0" hidden></div>
   </section>
 
   <section data-sec="news">
@@ -186,7 +193,7 @@
       <input type="file" id="import-file" accept="application/json,.json" hidden>
       <span id="data-msg"></span>
     </div>
-    <div class="conv-note">ウォッチリスト・アラート・発動履歴・テーマ・表示設定・保存したキーワード・既読記事を1つの JSON ファイルにします。ニュースのキャッシュは含みません。読み込むと今の設定を置き換えて、ページを再読み込みします。</div>
+    <div class="conv-note">ウォッチリスト・アラート・発動履歴・通知の設定・テーマ・表示設定・保存したキーワード・既読記事を1つの JSON ファイルにします。ニュースのキャッシュは含みません。読み込むと今の設定を置き換えて、ページを再読み込みします。</div>
   </section>
 </main>
 

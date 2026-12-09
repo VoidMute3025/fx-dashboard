@@ -3,11 +3,11 @@ import { API, CURRENCIES, PERIODS, NEWS_PRESETS, NEWS_INTERVAL, RATES_INTERVAL }
 import { $, store, getJSON, download } from './util.js';
 import { state, apiNames } from './state.js';
 import { newRatesMayExist } from './schedule.js';
-import { chart, syncUI, loadChart, buildCsv, resetZoom } from './chart.js';
+import { chart, syncUI, loadChart, buildCsv, resetZoom, toggleTable } from './chart.js';
 import { loadRates, initConverter } from './rates.js';
 import { fillWatchSelects, renderWatch, addWatch, buildPairSelect } from './watch.js';
 import { addAlert, prefillAlertTarget, syncAlertForm, renderAlerts, renderHistory, clearHistory, syncPermButton,
-  applyBackgroundHits, syncBackgroundCheck } from './alerts.js';
+  applyBackgroundHits, syncBackgroundCheck, cancelEdit, initNotifyPrefs } from './alerts.js';
 import { loadNews, renderNewsCurChips, buildNewsSelect, syncKeywordDelete, saveKeyword, deleteKeyword, markRead } from './news.js';
 import { writeHash, applyHash } from './hash.js';
 import { exportSettings, importSettings } from './settings.js';
@@ -109,7 +109,9 @@ renderHistory();
 $('alert-pair').onchange = () => { if ($('alert-type').value !== 'pct') prefillAlertTarget(); };
 $('alert-op').onchange = () => $('alert-msg').textContent = '';
 $('alert-add').onclick = addAlert;
-$('alert-target').onkeydown = e => { if (e.key === 'Enter') addAlert(); };
+$('alert-target').onkeydown = e => { if (e.key === 'Enter') addAlert(); else if (e.key === 'Escape') cancelEdit(); };
+$('alert-cancel').onclick = cancelEdit;
+initNotifyPrefs();
 $('alert-banner-close').onclick = () => { $('alert-banner').hidden = true; $('alert-banner-list').innerHTML = ''; };
 $('alert-perm').onclick = async () => { try { await Notification.requestPermission(); } catch {} syncPermButton(); syncBackgroundCheck(); };
 // 開いたままのタブに戻ったときも、その間に SW が発動させた分を取り込む
@@ -136,9 +138,12 @@ $('ma').onchange = e => { state.ma = e.target.checked; store.set('ma', state.ma)
 $('bb').onchange = e => { state.bb = e.target.checked; store.set('bb', state.bb); loadChart(); };
 $('rsi').onchange = e => { state.rsi = e.target.checked; store.set('rsi', state.rsi); loadChart(); };
 $('zoom-reset').onclick = resetZoom;
+$('table-toggle').onclick = toggleTable;
 $('csv').onclick = () => { const c = buildCsv(); if (c) download(c.text, c.name, 'text/csv'); };
 $('compare-picks').innerHTML = CURRENCIES.map(c =>
-  `<label class="toggle"><input type="checkbox" value="${c.code}"><span class="sw" style="background:${c.color}"></span>${c.code}</label>`).join('');
+  `<label class="toggle"><input type="checkbox" value="${c.code}"><span class="sw" data-color="${c.color}"></span>${c.code}</label>`).join('');
+// CSP で style 属性は使えないので、色は JS で付ける
+document.querySelectorAll('#compare-picks .sw').forEach(s => { s.style.background = s.dataset.color; });
 document.querySelectorAll('#compare-picks input').forEach(i => i.onchange = () => {
   state.compare = [...document.querySelectorAll('#compare-picks input:checked')].map(x => x.value);
   store.set('compare', state.compare);

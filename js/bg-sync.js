@@ -23,6 +23,11 @@ export async function mirrorAlerts(alerts) {
   try { await store.put('alerts', JSON.parse(JSON.stringify(alerts))); } catch {}
 }
 
+// 通知の設定の写しを SW 用に書く
+export async function mirrorNotify(prefs) {
+  try { await store.put('notify', { ...prefs }); } catch {}
+}
+
 // SW がページを閉じている間に発動させた記録を受け取る（受け取った分は消える）
 export async function takeBackgroundHits() {
   try { return (await store.take('events')) || []; } catch { return []; }

@@ -4,7 +4,7 @@
 //   1 ファイルずつ裏で入れ替えると新旧のモジュールが混ざって動かなくなるため。
 //   → 画面のファイルを変えたら、必ず VERSION を上げる（上げないと利用者に届かない）
 // ・レートとニュースの API: ネット優先。つながらなければ前回取得したデータを返す
-const VERSION = 'v16';
+const VERSION = 'v17';
 // アラートの判定と保存先（画面と共有）。globalThis.fxAlertCore に入る
 // キャッシュの判定（テストと共有）。globalThis.fxSwCore に入る
 importScripts('./js/alert-core.js', './js/sw-core.js');
@@ -19,6 +19,7 @@ const SHELL = [
   './fx-dashboard.html',
   './fx-dashboard.css',
   './fx-dashboard.webmanifest',
+  './js/theme-boot.js',
   './js/main.js',
   './js/config.js',
   './js/util.js',
@@ -96,15 +97,19 @@ self.addEventListener('periodicsync', e => {
 });
 
 async function checkAlertsInBackground() {
-  const { withStore, BG_DB, evaluateAlerts } = fxAlertCore;
-  const alerts = await withStore(BG_DB, 'readonly', s => { const r = s.get('alerts'); return () => r.result || []; });
+  const { withStore, BG_DB, evaluateAlerts, notificationsFor } = fxAlertCore;
+  const [alerts, prefs] = await withStore(BG_DB, 'readonly', s => {
+    const a = s.get('alerts'), n = s.get('notify');
+    return () => [a.result || [], n.result];
+  });
   if (!alerts.length) return [];
   const rates = await fetchLatestRates();
   if (!evaluateAlerts(alerts, rates).length) return [];
   const hits = await recordBackgroundHits(rates);
+  // 通知しない時間帯でも記録は残る（画面を開いたときに発動履歴に入る）
   if (self.Notification?.permission === 'granted') {
-    await Promise.all(hits.map(h => self.registration.showNotification('為替レートアラート', {
-      body: h.text, icon: './fx-icons/icon-192.png', badge: './fx-icons/icon-192.png', tag: `fx-alert-${h.id}-${h.date}`,
+    await Promise.all(notificationsFor(hits, prefs).map(n => self.registration.showNotification('為替レートアラート', {
+      body: n.body, icon: './fx-icons/icon-192.png', badge: './fx-icons/icon-192.png', tag: n.tag,
     }).catch(() => {})));
   }
   return hits;

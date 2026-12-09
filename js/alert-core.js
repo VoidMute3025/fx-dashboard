@@ -73,8 +73,30 @@
     return n;
   }
 
+  /* ---------- 通知の出し方 ---------- */
+  // 設定: { quietFrom, quietTo: 0〜23 の時（なしは null）, group: 同時の発動を 1 件の通知にまとめるか }
+  const DEFAULT_NOTIFY = { quietFrom: null, quietTo: null, group: true };
+  // 通知しない時間帯か（開始 > 終了なら日をまたぐ。開始 = 終了は時間帯なしと見なす）
+  function isQuiet(prefs, date = new Date()) {
+    const f = prefs?.quietFrom, t = prefs?.quietTo;
+    if (f == null || t == null || f === t) return false;
+    const h = date.getHours();
+    return f < t ? h >= f && h < t : h >= f || h < t;
+  }
+  // 発動（{ id, date, text }）から出す通知（{ body, tag }）を作る。通知しない時間帯なら空。
+  // tag が同じ通知は置き換わるので、同じ発動を 2 回知らせても 1 件になる
+  function notificationsFor(hits, prefs, date = new Date()) {
+    if (!hits.length || isQuiet(prefs, date)) return [];
+    if ((prefs?.group ?? true) && hits.length > 1) {
+      return [{ body: `${hits.length} 件のアラートが発動しました\n${hits.map(h => `・${h.text}`).join('\n')}`,
+        tag: `fx-alert-${hits.map(h => h.id).join('-')}-${hits[0].date}` }];
+    }
+    return hits.map(h => ({ body: h.text, tag: `fx-alert-${h.id}-${h.date}` }));
+  }
+
   /* ---------- バックグラウンド確認用の保存先 ---------- */
   // キー alerts: アラートの写し（画面が保存のたびに書く）／ events: SW が発動させた記録（画面が取り込んで消す）
+  //      notify: 通知の設定の写し（画面が変更のたびに書く）
   const BG_DB = 'fx-bg';
   const BG_STORE = 'kv';
   const BG_TAG = 'fx-alerts';
@@ -101,6 +123,7 @@
   globalThis.fxAlertCore = {
     JPY_UNITS, pairOf, pairLabel, crossRate, digitsFor, fmt,
     OP_LABEL, DIR_LABEL, isPct, isMet, pctMet, evaluateAlerts, applyHits,
+    DEFAULT_NOTIFY, isQuiet, notificationsFor,
     BG_DB, BG_STORE, BG_TAG, MAX_EVENTS, openDb, withStore,
   };
 })();

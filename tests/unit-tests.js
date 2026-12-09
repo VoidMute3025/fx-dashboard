@@ -4,7 +4,7 @@ import { ymd, daysAgo, esc, digitsFor, safeUrl, parseAmount, relTime } from '../
 import { pairOf, pairLabel, crossRate } from '../js/pairs.js';
 import { sma, bollinger, rsi } from '../js/indicators.js';
 import { berlinNow, nextBusinessDay, newRatesMayExist } from '../js/schedule.js';
-import { isMet, pctMet, evaluateAlerts, applyHits } from '../js/alert-rules.js';
+import { isMet, pctMet, evaluateAlerts, applyHits, DEFAULT_NOTIFY, isQuiet, notificationsFor } from '../js/alert-rules.js';
 import { CURRENCIES } from '../js/config.js';
 import { bgStore } from '../js/bg-sync.js';
 import { isPairKey, isAlert, SETTINGS, checkSettingsFile } from '../js/validate.js';
@@ -163,6 +163,37 @@ describe('alert-core（画面と SW で共有する判定）', () => {
   });
 });
 
+describe('alert-core（通知の出し方）', () => {
+  const at = h => new Date(2026, 11, 9, h, 30);
+  const hits = [{ id: 1, date: '2026-12-07', text: 'A' }, { id: 3, date: '2026-12-07', text: 'B' }];
+  test('isQuiet: 時間帯なし・開始 = 終了は常に通知する', () => {
+    ok(!isQuiet(null, at(3))); ok(!isQuiet({ quietFrom: null, quietTo: 7 }, at(3)));
+    ok(!isQuiet({ quietFrom: 5, quietTo: 5 }, at(5)));
+  });
+  test('isQuiet: 日をまたがない時間帯（開始は含み、終了は含まない）', () => {
+    const p = { quietFrom: 1, quietTo: 6 };
+    ok(isQuiet(p, at(1))); ok(isQuiet(p, at(5))); ok(!isQuiet(p, at(6))); ok(!isQuiet(p, at(0)));
+  });
+  test('isQuiet: 日をまたぐ時間帯（23 時〜7 時）', () => {
+    const p = { quietFrom: 23, quietTo: 7 };
+    ok(isQuiet(p, at(23))); ok(isQuiet(p, at(0))); ok(isQuiet(p, at(6))); ok(!isQuiet(p, at(7))); ok(!isQuiet(p, at(22)));
+  });
+  test('notificationsFor: まとめる設定なら 2 件以上を 1 件に', () => {
+    const n = notificationsFor(hits, { group: true }, at(12));
+    eq(n.length, 1);
+    eq(n[0].body, '2 件のアラートが発動しました\n・A\n・B');
+    eq(n[0].tag, 'fx-alert-1-3-2026-12-07');
+  });
+  test('notificationsFor: まとめない設定・1 件だけなら発動ごと', () => {
+    eq(notificationsFor(hits, { group: false }, at(12)).map(n => n.tag), ['fx-alert-1-2026-12-07', 'fx-alert-3-2026-12-07']);
+    eq(notificationsFor(hits.slice(0, 1), { group: true }, at(12)), [{ body: 'A', tag: 'fx-alert-1-2026-12-07' }]);
+  });
+  test('notificationsFor: 通知しない時間帯・発動なしは空', () => {
+    eq(notificationsFor(hits, { quietFrom: 23, quietTo: 7, group: true }, at(2)), []);
+    eq(notificationsFor([], DEFAULT_NOTIFY, at(12)), []);
+  });
+});
+
 describe('bg-sync（IndexedDB の保存先）', () => {
   const db = 'fx-bg-test';
   const drop = () => new Promise(r => { const q = indexedDB.deleteDatabase(db); q.onsuccess = q.onerror = q.onblocked = r; });
@@ -197,6 +228,14 @@ describe('validate（設定ファイル）', () => {
   test('newsCur はプロトタイプのキー（toString など）を通さない', () => {
     ok(SETTINGS.newsCur('all')); ok(SETTINGS.newsCur('USD'));
     ok(!SETTINGS.newsCur('toString')); ok(!SETTINGS.newsCur('constructor'));
+  });
+  test('newsRead と notify も書き出しの対象', () => {
+    ok(SETTINGS.newsRead(['https://example.com/a']));
+    ok(SETTINGS.notify({ quietFrom: 23, quietTo: 7, group: true }));
+    ok(SETTINGS.notify({ quietFrom: null, quietTo: 7, group: false }));
+    ok(!SETTINGS.notify({ quietFrom: 24, quietTo: 7, group: true }), '24 時');
+    ok(!SETTINGS.notify({ quietFrom: 1.5, quietTo: 7, group: true }), '整数でない');
+    ok(!SETTINGS.notify({ quietFrom: 1, quietTo: 7 }), 'group なし');
   });
   test('checkSettingsFile は使える項目と使えない項目に分ける', () => {
     throws(() => checkSettingsFile({ app: 'other', settings: {} }));
