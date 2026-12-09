@@ -163,6 +163,29 @@ describe('alert-core（画面と SW で共有する判定）', () => {
   });
 });
 
+describe('alert-core（レートの取得）', () => {
+  const { latestTwo, fetchLatestRates } = globalThis.fxAlertCore;
+  test('latestTwo は日付順に並べ直し、直近 2 営業日に JPY = 1 を足す', () => {
+    const r = latestTwo({ rates: { '2026-12-08': { USD: 0.0066 }, '2026-12-04': { USD: 0.0064 }, '2026-12-07': { USD: 0.0065 } } });
+    eq(r, { date: '2026-12-08', last: { USD: 0.0066, JPY: 1 }, prev: { USD: 0.0065, JPY: 1 } });
+  });
+  test('latestTwo は日付が 2 つ未満なら例外', () => {
+    throws(() => latestTwo({ rates: { '2026-12-08': { USD: 0.0066 } } }));
+    throws(() => latestTwo({}));
+    throws(() => latestTwo(null));
+  });
+  test('fetchLatestRates は 10 日前（ローカル日付）から base=JPY で取得する', async () => {
+    const orig = globalThis.fetch;
+    let url = '';
+    globalThis.fetch = async u => { url = u; return new Response(JSON.stringify({ rates: { '2026-12-07': { USD: 1 }, '2026-12-08': { USD: 2 } } })); };
+    try {
+      const r = await fetchLatestRates('https://api.example/v1', new Date(2026, 11, 9, 1, 0)); // 日本時間の深夜でも前日にならない
+      eq(url, 'https://api.example/v1/2026-11-29..?base=JPY');
+      eq(r.date, '2026-12-08');
+    } finally { globalThis.fetch = orig; }
+  });
+});
+
 describe('alert-core（通知の出し方）', () => {
   const at = h => new Date(2026, 11, 9, h, 30);
   const hits = [{ id: 1, date: '2026-12-07', text: 'A' }, { id: 3, date: '2026-12-07', text: 'B' }];

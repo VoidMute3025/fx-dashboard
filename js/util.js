@@ -1,8 +1,9 @@
 // 汎用の小さな関数
 import './alert-core.js';
 
-// fmt（桁数をそろえた数値表示）と digitsFor（10 未満は 4 桁、それ以外は 2 桁）は SW と共有
-export const { fmt, digitsFor } = globalThis.fxAlertCore;
+// SW と共有するもの：fmt（桁数をそろえた数値表示）、digitsFor（10 未満は 4 桁、それ以外は 2 桁）、
+// ymd（端末のローカル日付）、daysAgo、getJSON（タイムアウト付きの fetch）
+export const { fmt, digitsFor, ymd, daysAgo, getJSON } = globalThis.fxAlertCore;
 
 // 設定は localStorage に保存（キーの先頭に fx: を付ける）
 export const store = {
@@ -13,9 +14,6 @@ export const store = {
 export const $ = id => document.getElementById(id);
 export const cssVar = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 
-// 端末のローカル日付（toISOString は UTC なので、日本時間の 0〜9 時は前日になってしまう）
-export const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-export const daysAgo = (n, from = new Date()) => { const d = new Date(from); d.setDate(d.getDate() - n); return d; };
 export const hhmm = t => new Date(t).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -40,18 +38,6 @@ export function relTime(ms, now = Date.now()) {
   if (m < 60) return `${m}分前`;
   if (m < 60 * 24) return `${Math.round(m / 60)}時間前`;
   return new Date(ms).toLocaleDateString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-}
-
-export async function getJSON(url, timeoutMs = 15000) {
-  const ctrl = new AbortController();
-  const t = setTimeout(() => ctrl.abort(), timeoutMs);
-  try {
-    const r = await fetch(url, { signal: ctrl.signal });
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    return await r.json();
-  } catch (e) {
-    throw e.name === 'AbortError' ? new Error('タイムアウト') : e;
-  } finally { clearTimeout(t); }
 }
 
 export function download(text, name, type) {

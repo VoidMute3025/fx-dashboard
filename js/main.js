@@ -17,11 +17,13 @@ const reloadRates = () => { loadRates(); loadChart(); };
 
 /* ---------- 自動更新 ---------- */
 // 30秒ごとに期限切れかを確認し、タブが非表示の間は何もしない。
+// ニュースは欄を折りたたんでいる間は取りに行かない（開いたときに期限切れなら取る）。
 // レートは ECB が新しい基準日を出しうる時間になるまで取りに行かない（schedule.js）
+const isCollapsed = sec => !!document.querySelector(`section[data-sec="${sec}"].collapsed`);
 function autoTick() {
   if (!state.auto || document.hidden) return;
   const now = Date.now();
-  if (state.last.news && now - state.last.news >= NEWS_INTERVAL) loadNews();
+  if (state.last.news && now - state.last.news >= NEWS_INTERVAL && !isCollapsed('news')) loadNews();
   if (state.last.rates && now - state.last.rates >= RATES_INTERVAL && newRatesMayExist(state.rates?.date)) reloadRates();
 }
 setInterval(autoTick, 30 * 1000);
@@ -66,16 +68,19 @@ initPwa({ onOnline: () => { reloadRates(); loadNews(); } });
     // たたんでいる間に描き直したチャートは大きさ 0 になっているので、開いたら合わせ直す
     if (!isCol && sec.dataset.sec === 'chart' && chart) requestAnimationFrame(() => chart?.resize());
   };
+  // ニュース欄を開いたら、たたんでいる間に期限が切れた分をすぐ取る
+  const resume = () => { if (!collapsed.has('news')) autoTick(); };
   const save = () => store.set('collapsed', [...collapsed]);
   sections.forEach(sec => {
     sec.querySelector('.sec-toggle').onclick = () => {
       const id = sec.dataset.sec;
       collapsed.has(id) ? collapsed.delete(id) : collapsed.add(id);
       apply(sec); save();
+      if (id === 'news') resume();
     };
     apply(sec);
   });
-  $('expand-all').onclick = () => { collapsed.clear(); sections.forEach(apply); save(); };
+  $('expand-all').onclick = () => { collapsed.clear(); sections.forEach(apply); save(); resume(); };
   $('collapse-all').onclick = () => { sections.forEach(s => collapsed.add(s.dataset.sec)); sections.forEach(apply); save(); };
 }
 

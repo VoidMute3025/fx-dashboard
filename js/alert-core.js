@@ -1,4 +1,4 @@
-// アラート判定とバックグラウンド確認用の保存先（IndexedDB）。画面と Service Worker で共有する。
+// アラート判定・レートの取得・バックグラウンド確認用の保存先（IndexedDB）。画面と Service Worker で共有する。
 // 画面は ES モジュールとして、SW は importScripts で読み込むので、import / export は使わず
 // globalThis.fxAlertCore に入れる（どちらで読んでも同じように動く書き方にしておく）
 (() => {
@@ -19,6 +19,35 @@
   // 1 未満などの小さい値は小数 4 桁、それ以外は 2 桁
   const digitsFor = v => v < 10 ? 4 : 2;
   const fmt = (v, d = 2) => v.toLocaleString('ja-JP', { minimumFractionDigits: d, maximumFractionDigits: d });
+
+  /* ---------- 日付と通信 ---------- */
+  // 端末のローカル日付（toISOString は UTC なので、日本時間の 0〜9 時は前日になってしまう）
+  const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const daysAgo = (n, from = new Date()) => { const d = new Date(from); d.setDate(d.getDate() - n); return d; };
+
+  async function getJSON(url, timeoutMs = 15000) {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      const r = await fetch(url, { signal: ctrl.signal });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return await r.json();
+    } catch (e) {
+      throw e.name === 'AbortError' ? new Error('タイムアウト') : e;
+    } finally { clearTimeout(t); }
+  }
+
+  // Frankfurter の期間データ（base=JPY）から直近 2 営業日を取り出す: { date, last, prev }（1円あたりの各通貨。JPY = 1）
+  function latestTwo(data) {
+    const dates = Object.keys(data?.rates ?? {}).sort();
+    if (dates.length < 2) throw new Error('直近 2 営業日のレートがありません');
+    const last = dates.at(-1), prev = dates.at(-2);
+    return { date: last, last: { ...data.rates[last], JPY: 1 }, prev: { ...data.rates[prev], JPY: 1 } };
+  }
+  // 直近 2 営業日を確実に含むよう 10 日分を取る（画面の loadRates と SW のバックグラウンド確認で共有）
+  const RATES_LOOKBACK_DAYS = 10;
+  const fetchLatestRates = async (api, now = new Date()) =>
+    latestTwo(await getJSON(`${api}/${ymd(daysAgo(RATES_LOOKBACK_DAYS, now))}..?base=JPY`));
 
   /* ---------- 条件 ---------- */
   // レート指定: { id, pair, op: '>=' | '<=', target, status: 'waiting' | 'hit', hitDate, hitRate }
@@ -122,6 +151,7 @@
 
   globalThis.fxAlertCore = {
     JPY_UNITS, pairOf, pairLabel, crossRate, digitsFor, fmt,
+    ymd, daysAgo, getJSON, latestTwo, RATES_LOOKBACK_DAYS, fetchLatestRates,
     OP_LABEL, DIR_LABEL, isPct, isMet, pctMet, evaluateAlerts, applyHits,
     DEFAULT_NOTIFY, isQuiet, notificationsFor,
     BG_DB, BG_STORE, BG_TAG, MAX_EVENTS, openDb, withStore,

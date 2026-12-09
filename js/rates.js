@@ -1,6 +1,6 @@
 // 主要通貨（対円）のレート一覧と、通貨換算
 import { API, CURRENCIES, CONV_CODES } from './config.js';
-import { $, store, ymd, daysAgo, fmt, hhmm, esc, digitsFor, getJSON, parseAmount } from './util.js';
+import { $, store, fmt, hhmm, esc, digitsFor, parseAmount } from './util.js';
 import { pairOf, pairLabel } from './pairs.js';
 import { state, cross } from './state.js';
 import { syncUI, loadChart, chartCache } from './chart.js';
@@ -38,11 +38,9 @@ export async function loadRates() {
   chartCache.clear(); // レートを取り直すときはチャートも最新を取る（呼び出し側はこの後 loadChart する）
   const grid = $('rate-grid');
   try {
-    // 直近2営業日を取るため10日分を、全通貨まとめて base=JPY で取得
-    const data = await getJSON(`${API}/${ymd(daysAgo(10))}..?base=JPY`);
-    const dates = Object.keys(data.rates).sort();
-    const last = dates.at(-1), prev = dates.at(-2);
-    state.rates = { date: last, last: { ...data.rates[last], JPY: 1 }, prev: { ...data.rates[prev], JPY: 1 } };
+    // 直近 2 営業日を全通貨まとめて base=JPY で取得（SW のバックグラウンド確認と同じ処理）
+    state.rates = await globalThis.fxAlertCore.fetchLatestRates(API);
+    const last = state.rates.date;
     $('asof').textContent = `レート基準日: ${last}（ECB 参照レート）`;
     renderRateGrid();
     fillWatchSelects();

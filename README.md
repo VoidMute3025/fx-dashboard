@@ -40,7 +40,7 @@ js/                        JavaScript（ES モジュール）
   util.js                  汎用関数（保存・日付・数値表示・esc・safeUrl・getJSON など）
   pairs.js                 通貨ペアとクロスレート
   state.js                 画面全体の状態
-  alert-core.js            アラート判定・通貨ペア・IndexedDB の保存先（画面と SW で共有。import / export なし）
+  alert-core.js            アラート判定・通貨ペア・レートの取得（直近 2 営業日、タイムアウト付き）・IndexedDB の保存先（画面と SW で共有。import / export なし）
   sw-core.js               SW のキャッシュ判定（キーの正規化・近い期間の選択・件数の制限。SW とテストで共有。import / export なし）
   bg-sync.js               ページを閉じている間の確認の画面側（写しの保存・発動記録の取り込み・登録）
   indicators.js            移動平均・ボリンジャーバンド・RSI
@@ -91,19 +91,27 @@ Node.js などは不要。上と同じように http で配信し、ブラウザ
 
 - `tests/harness.js` … 小さなテスト実行器（`describe` / `test` / `eq` / `near` / `ok` / `throws`）
 - `tests/unit-tests.js` … テスト本体
+- `tests/e2e.mjs` … 画面の E2E テスト（Playwright。下記の CI で実行）。レートとニュースの API を固定データに置き換え、時計も固定して、表示・換算・アラートの追加と削除・ニュースの自動更新（折りたたみ中は止まる）・`#` からの状態の復元を確かめる
+- `tests/check-sw.py` … `fx-sw.js` の `SHELL` の漏れと `VERSION` の上げ忘れを調べる（Python 3 の標準ライブラリだけで動く）
 
 `tests/` は Service Worker の対象外なので、常に最新のファイルで実行される。
 
 ### 自動実行（CI）
 
-push と pull request のたびに GitHub Actions（`.github/workflows/test.yml`）が同じテストを実行する。Ubuntu 上で `python3 -m http.server` を起動し、Playwright のヘッドレス Chromium で `tests/index.html` を開いて、`tests/run-headless.mjs` が結果を判定する。失敗したテストかコンソールエラーがあればジョブが失敗する。結果は上のバッジと GitHub の Actions タブで確認できる。
+push と pull request のたびに GitHub Actions（`.github/workflows/test.yml`）が次を実行する。どれかが失敗するとジョブが失敗する。結果は上のバッジと GitHub の Actions タブで確認できる。
 
-手元で同じことをするなら（Node.js が必要）：
+1. `tests/check-sw.py`：push なら直前の commit、pull request なら基準のブランチと比べて、画面のファイルが変わったのに `VERSION` が同じなら失敗する。`js/` のファイルが `SHELL` から漏れていても失敗する。
+2. 単体テスト：Ubuntu 上で `python3 -m http.server` を起動し、Playwright のヘッドレス Chromium で `tests/index.html` を開いて、`tests/run-headless.mjs` が結果を判定する（失敗したテストかコンソールエラーがあれば失敗）。
+3. E2E テスト：`tests/e2e.mjs` が `fx-dashboard.html` を開いて操作する。
+
+手元で同じことをするなら（2・3 は Node.js が必要）：
 
 ```
+python tests/check-sw.py HEAD
 npm install --no-save playwright && npx playwright install chromium
 python -m http.server 8000
 node tests/run-headless.mjs
+node tests/e2e.mjs
 ```
 
 ## 公開（更新）するとき
@@ -114,6 +122,8 @@ Service Worker は画面のファイルを **版（`fx-sw.js` の `VERSION`）�
 2. `js/` にファイルを足したり消したりしたら、`fx-sw.js` の `SHELL` の一覧も合わせる（漏れるとオフラインで動かない）。
 3. CDN のライブラリのバージョンを変えたら、`fx-dashboard.html` の `integrity` と `fx-sw.js` の `LIBS` も更新する。
 4. 通信先や読み込み元を増やしたら、`fx-dashboard.html` の Content-Security-Policy（`<meta>`）にも足す。インラインの `<script>` と `style="…"` 属性は CSP で止まるので使わない（色などは JS で `element.style` に入れる）。
+
+1 と 2 の漏れは CI（`tests/check-sw.py`）が検出する。push の前に手元で `python tests/check-sw.py HEAD` を実行しても確かめられる。
 
 利用者の画面では、新しい版の Service Worker に切り替わると「新しいバージョンがあります」と表示され、［再読み込み］で反映される。ホーム画面から開きっぱなしの場合も、タブに戻ったとき（前回の確認から 1 時間以上たっていれば）更新を確かめる。
 

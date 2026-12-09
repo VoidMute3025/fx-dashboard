@@ -4,8 +4,8 @@
 //   1 ファイルずつ裏で入れ替えると新旧のモジュールが混ざって動かなくなるため。
 //   → 画面のファイルを変えたら、必ず VERSION を上げる（上げないと利用者に届かない）
 // ・レートとニュースの API: ネット優先。つながらなければ前回取得したデータを返す
-const VERSION = 'v17';
-// アラートの判定と保存先（画面と共有）。globalThis.fxAlertCore に入る
+const VERSION = 'v18';
+// アラートの判定・レートの取得・保存先（画面と共有）。globalThis.fxAlertCore に入る
 // キャッシュの判定（テストと共有）。globalThis.fxSwCore に入る
 importScripts('./js/alert-core.js', './js/sw-core.js');
 const SHELL_CACHE = `fx-shell-${VERSION}`;
@@ -103,7 +103,7 @@ async function checkAlertsInBackground() {
     return () => [a.result || [], n.result];
   });
   if (!alerts.length) return [];
-  const rates = await fetchLatestRates();
+  const rates = await fxAlertCore.fetchLatestRates(RATES_API); // 画面と同じ処理（タイムアウト付き）
   if (!evaluateAlerts(alerts, rates).length) return [];
   const hits = await recordBackgroundHits(rates);
   // 通知しない時間帯でも記録は残る（画面を開いたときに発動履歴に入る）
@@ -113,17 +113,6 @@ async function checkAlertsInBackground() {
     }).catch(() => {})));
   }
   return hits;
-}
-
-// 直近 2 営業日のレート（1円あたりの各通貨。画面の loadRates と同じ形）
-async function fetchLatestRates() {
-  const start = new Date(Date.now() - 10 * 864e5).toISOString().slice(0, 10);
-  const res = await fetch(`${RATES_API}/${start}..?base=JPY`);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const data = await res.json();
-  const dates = Object.keys(data.rates).sort();
-  const last = dates.at(-1), prev = dates.at(-2);
-  return { date: last, last: { ...data.rates[last], JPY: 1 }, prev: { ...data.rates[prev], JPY: 1 } };
 }
 
 // 写しを読み直して判定し、発動を写しと記録に書く（1 つのトランザクションで行い、画面の書き込みと混ざらないように）
