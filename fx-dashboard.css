@@ -9,6 +9,8 @@
   --bg: #0f1218; --card: #181c24; --text: #e6e8ec; --muted: #9aa3b2; --line: #2a303b; --accent: #60a5fa; --up: #4ade80; --down: #f87171; --warn: #fbbf24; --ma1: #fbbf24; --ma2: #c084fc; --bb: #22d3ee; --rsi: #f472b6;
 }
 * { box-sizing: border-box; }
+/* スクロールバーの幅を最初から確保する。データが入ってスクロールバーが出たときに幅が縮み、カードが折り返して下の欄が動くのを防ぐ */
+html { scrollbar-gutter: stable; }
 body { margin: 0; font-family: system-ui, "Segoe UI", "Hiragino Sans", "Yu Gothic UI", sans-serif; background: var(--bg); color: var(--text); }
 header { padding: 20px 24px 8px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px; }
 header .spacer { flex: 1; }
