@@ -60,16 +60,18 @@
 <main>
   <section class="rates" data-sec="rates">
     <h2><button class="sec-toggle">主要通貨（対円）</button><span class="stamp" id="rates-stamp"></span><span class="spacer"></span><button class="btn" id="reload-rates">更新</button></h2>
-    <!-- 取得前もカード 8 枚分の高さを確保して、届いたときに下の欄が動かないようにする（rates.js で置き換える） -->
+    <!-- 取得前もカード 8 枚分の高さを確保して、届いたときに下の欄が動かないようにする（rates.js で置き換える）
+         通貨名も実物と同じにしておく（フォントによって長い名前が 2 行に折り返すため、空欄だと高さが合わない）
+         → js/config.js の CURRENCIES を変えたら、ここも合わせる -->
     <div class="rate-grid" id="rate-grid">
-      <div class="rate-ph"><div class="pair">レートを取得中…</div><div class="val">—</div><div class="chg">&nbsp;</div></div>
-      <div class="rate-ph" aria-hidden="true"><div class="pair">&nbsp;</div><div class="val">—</div><div class="chg">&nbsp;</div></div>
-      <div class="rate-ph" aria-hidden="true"><div class="pair">&nbsp;</div><div class="val">—</div><div class="chg">&nbsp;</div></div>
-      <div class="rate-ph" aria-hidden="true"><div class="pair">&nbsp;</div><div class="val">—</div><div class="chg">&nbsp;</div></div>
-      <div class="rate-ph" aria-hidden="true"><div class="pair">&nbsp;</div><div class="val">—</div><div class="chg">&nbsp;</div></div>
-      <div class="rate-ph" aria-hidden="true"><div class="pair">&nbsp;</div><div class="val">—</div><div class="chg">&nbsp;</div></div>
-      <div class="rate-ph" aria-hidden="true"><div class="pair">&nbsp;</div><div class="val">—</div><div class="chg">&nbsp;</div></div>
-      <div class="rate-ph" aria-hidden="true"><div class="pair">&nbsp;</div><div class="val">—</div><div class="chg">&nbsp;</div></div>
+      <div class="rate-ph"><div class="pair">USD/JPY・米ドル</div><div class="val">—</div><div class="chg">取得中…</div></div>
+      <div class="rate-ph"><div class="pair">EUR/JPY・ユーロ</div><div class="val">—</div><div class="chg">取得中…</div></div>
+      <div class="rate-ph"><div class="pair">GBP/JPY・英ポンド</div><div class="val">—</div><div class="chg">取得中…</div></div>
+      <div class="rate-ph"><div class="pair">AUD/JPY・豪ドル</div><div class="val">—</div><div class="chg">取得中…</div></div>
+      <div class="rate-ph"><div class="pair">CAD/JPY・カナダドル</div><div class="val">—</div><div class="chg">取得中…</div></div>
+      <div class="rate-ph"><div class="pair">CHF/JPY・スイスフラン</div><div class="val">—</div><div class="chg">取得中…</div></div>
+      <div class="rate-ph"><div class="pair">CNY/JPY・人民元</div><div class="val">—</div><div class="chg">取得中…</div></div>
+      <div class="rate-ph"><div class="pair">100KRW/JPY・韓国ウォン</div><div class="val">—</div><div class="chg">取得中…</div></div>
     </div>
   </section>
 
