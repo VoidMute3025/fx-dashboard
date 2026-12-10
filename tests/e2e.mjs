@@ -49,7 +49,8 @@ const results = [];
 const check = (name, ok, detail = '') => results.push({ name, ok: !!ok, detail });
 
 const browser = await chromium.launch();
-const context = await browser.newContext({ serviceWorkers: 'block', locale: 'ja-JP', timezoneId: 'Asia/Tokyo' });
+const context = await browser.newContext({ serviceWorkers: 'block', locale: 'ja-JP', timezoneId: 'Asia/Tokyo',
+  permissions: ['clipboard-read', 'clipboard-write'] }); // 換算結果のコピーを確かめる
 let newsRequests = 0;
 await context.route('https://api.frankfurter.dev/**', route => {
   const body = frankfurter(new URL(route.request().url()));
@@ -86,6 +87,13 @@ try {
   const wantNzd = (10000 / YEN.NZD).toLocaleString('ja-JP', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   check('換算（10,000 JPY → NZD）', convNzd === `10,000 JPY = ${wantNzd} NZD`, convNzd);
   check('換算先の NZD が金額一覧に出る', (await page.locator('#conv-all').textContent()).includes('NZD'));
+  await page.click('#conv-copy');
+  await page.locator('#conv-copied', { hasText: 'コピーしました' }).waitFor();
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  check('換算結果をコピーできる', copied === `10,000 JPY = ${wantNzd} NZD`, copied);
+  await page.fill('#conv-amount', 'abc');
+  check('金額が不正ならコピーボタンは押せない', await page.locator('#conv-copy').isDisabled());
+  await page.fill('#conv-amount', '10,000');
   const optsOf = sel => page.locator(`${sel} option`).evaluateAll(os => os.map(o => o.value).join());
   check('換算とウォッチリストの通貨の選択肢が同じ', await optsOf('#conv-to') === await optsOf('#watch-base'));
   check('ウォッチリストの選択肢も主要通貨／その他に分かれる',

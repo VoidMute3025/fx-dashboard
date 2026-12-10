@@ -97,6 +97,8 @@ addEventListener('pagehide', convSave.flush);
 export function renderConverter() {
   const from = $('conv-from').value, to = $('conv-to').value;
   const amount = parseAmount($('conv-amount').value);
+  $('conv-copy').disabled = true; // 換算できたときだけ押せる
+  $('conv-copied').textContent = '';
   if (!state.yen) { $('conv-result').textContent = 'レート取得待ち…'; return; }
   if (isNaN(amount)) {
     $('conv-result').innerHTML = '<span class="err">金額を数値で入力してください</span>';
@@ -111,6 +113,7 @@ export function renderConverter() {
   }
   const conv = (v, a, b) => v * state.yen[a] / state.yen[b];
   $('conv-result').textContent = `${fmtMoney(amount, from)} ${from} = ${fmtMoney(conv(amount, from, to), to)} ${to}`;
+  $('conv-copy').disabled = false;
   // 値が 1 以上になる向き（例: 1 USD = 161 JPY）を先に表示
   const [hi, lo] = conv(1, from, to) >= 1 ? [from, to] : [to, from];
   $('conv-rate').textContent = from === to ? '' :
@@ -174,4 +177,35 @@ export function initConverter() {
     [$('conv-from').value, $('conv-to').value] = [$('conv-to').value, $('conv-from').value];
     changed();
   };
+  $('conv-copy').onclick = copyConvResult;
+}
+
+// 換算結果（例: 10,000 JPY = 62.04 USD）をクリップボードへ。結果はボタンの横に少しの間だけ出す
+const COPIED_SHOW = 2000;
+let copiedTimer = 0;
+async function copyConvResult() {
+  const text = $('conv-result').textContent;
+  let ok;
+  try {
+    await navigator.clipboard.writeText(text);
+    ok = true;
+  } catch {
+    ok = copyByCommand(text); // Clipboard API が使えない・許可されていない環境向け
+  }
+  $('conv-copied').textContent = ok ? 'コピーしました' : 'コピーできませんでした';
+  clearTimeout(copiedTimer);
+  copiedTimer = setTimeout(() => { $('conv-copied').textContent = ''; }, COPIED_SHOW);
+}
+
+// 旧来の方法：見えないテキスト欄を選択して copy コマンドを送る
+function copyByCommand(text) {
+  const ta = Object.assign(document.createElement('textarea'), { value: text, readOnly: true });
+  ta.className = 'offscreen';
+  document.body.append(ta);
+  ta.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch {}
+  ta.remove();
+  $('conv-copy').focus(); // 選択でフォーカスが移るので戻す
+  return ok;
 }

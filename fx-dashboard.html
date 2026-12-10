@@ -80,7 +80,11 @@
       <button class="btn" id="conv-swap" title="換算元と換算先を入れ替え" aria-label="換算元と換算先を入れ替え">⇄</button>
       <select id="conv-to" aria-label="換算先の通貨"></select>
     </div>
-    <div class="conv-result" id="conv-result">—</div>
+    <div class="conv-result-row">
+      <div class="conv-result" id="conv-result">—</div>
+      <button class="btn" id="conv-copy" disabled title="換算結果をコピー">コピー</button>
+      <span class="conv-copied" id="conv-copied" role="status"></span>
+    </div>
     <!-- 取得前も 1 行分・8 通貨分の高さを確保する（rates.js で置き換える） -->
     <div class="conv-rate" id="conv-rate">&nbsp;</div>
     <div class="conv-all" id="conv-all"><span>&nbsp;</span><span>&nbsp;</span><span>&nbsp;</span><span>&nbsp;</span><span>&nbsp;</span><span>&nbsp;</span><span>&nbsp;</span><span>&nbsp;</span></div>
