@@ -34,6 +34,7 @@ export const SETTINGS = {
   collapsed: isStrArr,
   // 換算はウォッチリストと同じ全通貨が対象。レートにない通貨は画面側で既定値に戻す
   conv: v => isObj(v) && isStr(v.amount) && [v.from, v.to].every(isCodeStr),
+  convList: v => isStrArr(v) && v.every(isCodeStr) && new Set(v).size === v.length, // 換算の金額一覧に出す通貨
   newsSaved: isStrArr,
   newsCur: v => v === 'all' || (isStr(v) && Object.hasOwn(CUR_WORDS, v)), // in だと toString なども通る
   newsRead: isStrArr,

@@ -268,6 +268,12 @@ describe('validate（設定ファイル）', () => {
     ok(!SETTINGS.conv({ amount: '1', from: 'XX', to: 'JPY' }), '2 文字');
     ok(!SETTINGS.conv({ amount: 1, from: 'USD', to: 'JPY' }), '金額が文字列でない');
   });
+  test('convList は通貨コードの重複なしの配列', () => {
+    ok(SETTINGS.convList(['USD', 'NZD'])); ok(SETTINGS.convList([]));
+    ok(!SETTINGS.convList(['USD', 'USD']), '重複');
+    ok(!SETTINGS.convList(['usd']), '小文字');
+    ok(!SETTINGS.convList('USD'), '配列でない');
+  });
   test('newsCur はプロトタイプのキー（toString など）を通さない', () => {
     ok(SETTINGS.newsCur('all')); ok(SETTINGS.newsCur('USD'));
     ok(!SETTINGS.newsCur('toString')); ok(!SETTINGS.newsCur('constructor'));

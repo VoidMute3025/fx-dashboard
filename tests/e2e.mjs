@@ -94,6 +94,14 @@ try {
   await page.fill('#conv-amount', 'abc');
   check('金額が不正ならコピーボタンは押せない', await page.locator('#conv-copy').isDisabled());
   await page.fill('#conv-amount', '10,000');
+  // 金額一覧に出す通貨を選ぶ（EUR を外す）。換算先の NZD は選んでいなくても出る
+  await page.click('.conv-pick summary');
+  await page.uncheck('#conv-pick input[value="EUR"]');
+  const allText = await page.locator('#conv-all').textContent();
+  check('外した通貨は金額一覧に出ない', !allText.includes('EUR') && allText.includes('USD') && allText.includes('NZD'), allText);
+  check('一覧に出す通貨を保存する', !(await page.evaluate(() => JSON.parse(localStorage.getItem('fx:convList')))).includes('EUR'));
+  await page.click('#conv-pick-reset');
+  check('既定に戻すと EUR が戻る', (await page.locator('#conv-all').textContent()).includes('EUR'));
   const optsOf = sel => page.locator(`${sel} option`).evaluateAll(os => os.map(o => o.value).join());
   check('換算とウォッチリストの通貨の選択肢が同じ', await optsOf('#conv-to') === await optsOf('#watch-base'));
   check('ウォッチリストの選択肢も主要通貨／その他に分かれる',

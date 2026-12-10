@@ -118,8 +118,9 @@ export function renderConverter() {
   const [hi, lo] = conv(1, from, to) >= 1 ? [from, to] : [to, from];
   $('conv-rate').textContent = from === to ? '' :
     `1 ${hi} = ${fmtRate(conv(1, hi, lo))} ${lo} ／ 1 ${lo} = ${fmtRate(conv(1, lo, hi))} ${hi}（基準日 ${state.rateDate}）`;
-  // 一覧は主要通貨。換算先が主要通貨以外なら、それも足す
-  const list = MAJOR.includes(to) ? MAJOR : [...MAJOR, to];
+  // 一覧は選んだ通貨（レートがあるものだけ）。換算先が入っていなければ、それも足す
+  const picked = convList.filter(c => state.yen[c]);
+  const list = picked.includes(to) ? picked : [...picked, to];
   $('conv-all').innerHTML = list.filter(c => c !== from).map(c =>
     `<span>${esc(curName(c))}: <b>${fmtMoney(conv(amount, from, c), c)}</b> ${esc(c)}</span>`).join('');
 }
@@ -137,11 +138,27 @@ export function fillCurrencySelects(ids, defaults) {
   ids.forEach((id, i) => { $(id).innerHTML = opts; $(id).value = keep[i]; });
 }
 
-// 換算元・換算先の選択肢を作り直す（レート取得後・通貨名の取得後）
+// 換算元・換算先の選択肢と、一覧に出す通貨のチェックボックスを作り直す（レート取得後・通貨名の取得後）
 export function fillConvSelects() {
   if (!state.rates) return;
   fillCurrencySelects(['conv-from', 'conv-to'], ['JPY', 'USD']);
+  fillConvPick();
   renderConverter();
+}
+
+/* ---------- 一覧に出す通貨 ---------- */
+// 並びは主要通貨（CONV_CODES の順）→ その他（アルファベット順）。選んだ順にはしない
+const sortCodes = codes => [...MAJOR.filter(c => codes.includes(c)), ...codes.filter(c => !MAJOR.includes(c)).sort()];
+const savedList = store.get('convList', MAJOR);
+let convList = sortCodes(Array.isArray(savedList) ? savedList.filter(c => typeof c === 'string') : MAJOR);
+const saveConvList = list => { convList = sortCodes(list); store.set('convList', convList); };
+
+function fillConvPick() {
+  const codes = Object.keys(state.rates.last);
+  const box = c => `<label class="toggle" title="${esc(curName(c))}"><input type="checkbox" value="${esc(c)}"${convList.includes(c) ? ' checked' : ''}>${esc(c)}</label>`;
+  const group = (label, list) => list.length ? `<div class="conv-pick-group"><b>${label}</b>${list.map(box).join('')}</div>` : '';
+  $('conv-pick').innerHTML = group('主要通貨', MAJOR.filter(c => codes.includes(c)))
+    + group('その他', codes.filter(c => !MAJOR.includes(c)).sort());
 }
 
 // 金額と通貨を入れて表示する（保存はしない）。レート取得前は主要通貨の選択肢しかないので、
@@ -178,6 +195,15 @@ export function initConverter() {
     changed();
   };
   $('conv-copy').onclick = copyConvResult;
+  $('conv-pick').onchange = () => {
+    saveConvList([...$('conv-pick').querySelectorAll('input:checked')].map(i => i.value));
+    renderConverter();
+  };
+  $('conv-pick-reset').onclick = () => {
+    saveConvList(MAJOR);
+    if (state.rates) fillConvPick();
+    renderConverter();
+  };
 }
 
 // 換算結果（例: 10,000 JPY = 62.04 USD）をクリップボードへ。結果はボタンの横に少しの間だけ出す

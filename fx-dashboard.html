@@ -88,6 +88,11 @@
     <!-- 取得前も 1 行分・8 通貨分の高さを確保する（rates.js で置き換える） -->
     <div class="conv-rate" id="conv-rate">&nbsp;</div>
     <div class="conv-all" id="conv-all"><span>&nbsp;</span><span>&nbsp;</span><span>&nbsp;</span><span>&nbsp;</span><span>&nbsp;</span><span>&nbsp;</span><span>&nbsp;</span><span>&nbsp;</span></div>
+    <details class="conv-pick">
+      <summary>一覧に出す通貨を選ぶ</summary>
+      <div id="conv-pick"><div class="msg">レート取得後に選べます。</div></div>
+      <button class="btn" id="conv-pick-reset">既定（主要通貨）に戻す</button>
+    </details>
     <div class="conv-note" id="conv-note">ECB 参照レートによる概算です。銀行や両替所の手数料・スプレッドは含みません。</div>
   </section>
 
