@@ -20,6 +20,7 @@ export const state = {
   auto: store.get('auto', true),
   last: { rates: 0, news: 0 },
   rates: null,   // { date, last, prev }: 1円あたりの各通貨（JPY = 1）
+  ratesSaved: false, // rates が前回保存した分（まだ取得できていない）。この間はアラートを判定しない
   yen: null,     // 換算用：1通貨あたりの円
   rateDate: null,
 };

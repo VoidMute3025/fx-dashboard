@@ -62,11 +62,17 @@ await context.route('https://api.rss2json.com/**', route => {
 });
 
 const errors = [];
-async function open(hash = '') {
+// setup: 読み込み前にページだけの準備（API の置き換えなど）。netErrorsOk: 通信失敗のコンソール表示を許す
+async function open(hash = '', { setup, netErrorsOk = false } = {}) {
   const page = await context.newPage();
-  page.on('console', m => { if (m.type() === 'error') errors.push(`console: ${m.text()}`); });
+  page.on('console', m => {
+    if (m.type() !== 'error') return;
+    if (netErrorsOk && m.text().startsWith('Failed to load resource')) return;
+    errors.push(`console: ${m.text()}`);
+  });
   page.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
   await page.clock.install({ time: NOW });
+  if (setup) await setup(page);
   await page.goto(URL_ + hash);
   await page.locator('#rate-grid .rate').first().waitFor();
   return page;
@@ -169,6 +175,31 @@ try {
   check('8 通貨を選ぶと残りは選べない', await page3.locator('#compare-main input[value="KRW"]').isDisabled());
   check('ニュースの通貨に「その他」（NZD）がある', await page3.locator('#news-cur-more .chip[data-cur="NZD"]').count() === 1);
   await page3.close();
+
+  /* ---------- 6. 前の営業日にない通貨は前日比を出さない ---------- */
+  const page4 = await open('', { setup: p => p.route('https://api.frankfurter.dev/v1/*..*', route => {
+    const body = frankfurter(new URL(route.request().url()));
+    const dates = Object.keys(body.rates).sort();
+    delete body.rates[dates.at(-2)].CAD; // 前の営業日だけ CAD がない
+    return route.fulfill({ json: body, headers: { 'access-control-allow-origin': '*' } });
+  }) });
+  const cadChg = await page4.locator('#rate-grid .rate[data-key="CAD/JPY"] .chg').textContent();
+  check('前日のレートがない通貨は「前日比なし」', cadChg === '前日比なし', cadChg);
+  check('NaN を表示しない', !(await page4.locator('#rate-grid').textContent()).includes('NaN'));
+  await page4.close();
+
+  /* ---------- 7. 取得できないときは前回の保存分を表示 ---------- */
+  // ここまでのページで fx:rates が保存されている（同じ context なので localStorage を共有）
+  const page5 = await open('', { netErrorsOk: true,
+    setup: p => p.route('https://api.frankfurter.dev/v1/*..*', route => route.fulfill({ status: 503 })) });
+  const stamp5 = await page5.locator('#rates-stamp').textContent();
+  check('保存分のレートカードが 8 枚', await page5.locator('#rate-grid .rate').count() === 8);
+  check('保存分の基準日を表示', (await page5.locator('#asof').textContent()).includes(LAST_DATE));
+  await page5.locator('#rates-stamp .err').waitFor();
+  const stamp5b = await page5.locator('#rates-stamp').textContent();
+  check('取得時刻の欄に保存分と取得失敗を表示', stamp5b.includes('前回の保存分') && stamp5b.includes('更新失敗'), `${stamp5} → ${stamp5b}`);
+  check('保存分でも換算できる', (await page5.locator('#conv-result').textContent()).includes('='));
+  await page5.close();
 } catch (e) {
   check('実行', false, e.message);
 }

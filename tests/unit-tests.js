@@ -7,12 +7,12 @@ import { berlinNow, nextBusinessDay, newRatesMayExist } from '../js/schedule.js'
 import { isMet, pctMet, evaluateAlerts, applyHits, DEFAULT_NOTIFY, isQuiet, notificationsFor, nextAlertId } from '../js/alert-rules.js';
 import { CURRENCIES, CUR_WORDS, COMPARE_MAX } from '../js/config.js';
 import { bgStore } from '../js/bg-sync.js';
-import { isPairKey, isAlert, SETTINGS, checkSettingsFile } from '../js/validate.js';
+import { isPairKey, isAlert, SETTINGS, checkSettingsFile, isRatesSnapshot } from '../js/validate.js';
 import { realLink, titleKey, dedupe, parseFeed, newsSourceNote } from '../js/news-utils.js';
 import { hashFor, parseHash } from '../js/hash.js';
 import { csvCell, compareColors } from '../js/chart.js';
 import '../js/sw-core.js'; // globalThis.fxSwCore（SW と共有）
-const { shellKey, pickClosestRange, keysToTrim } = globalThis.fxSwCore;
+const { shellKey, pickClosestRange, keysToTrim, raceWithFallback } = globalThis.fxSwCore;
 
 describe('util', () => {
   test('ymd は端末のローカル日付（深夜でも前日にならない）', () => eq(ymd(new Date(2026, 0, 5, 1, 0)), '2026-01-05'));
@@ -431,4 +431,39 @@ describe('sw-core（SW のキャッシュ判定）', () => {
     eq(keysToTrim([1, 2, 3, 4, 5], 3), [1, 2]);
     eq(keysToTrim([1, 2], 3), []);
   });
+});
+
+describe('sw-core（通信が遅いときのキャッシュ）', () => {
+  const later = (v, ms, fail = false) => new Promise((ok, ng) => setTimeout(() => fail ? ng(new Error(v)) : ok(v), ms));
+  const never = new Promise(() => {});
+  test('通信が先に終われば通信の結果', async () =>
+    eq(await raceWithFallback(later('net', 5), async () => 'cache', 50), 'net'));
+  test('時間切れでキャッシュがあればキャッシュ', async () =>
+    eq(await raceWithFallback(never, async () => 'cache', 10), 'cache'));
+  test('時間切れでキャッシュがなければ通信を待つ', async () =>
+    eq(await raceWithFallback(later('net', 40), async () => null, 10), 'net'));
+  test('通信が失敗すればキャッシュ', async () =>
+    eq(await raceWithFallback(later('down', 5, true), async () => 'cache', 50), 'cache'));
+  test('通信が失敗しキャッシュもなければ通信の例外', async () => {
+    let msg = '';
+    try { await raceWithFallback(later('down', 5, true), async () => null, 50); } catch (e) { msg = e.message; }
+    eq(msg, 'down');
+  });
+  test('キャッシュの検索が例外でも、通信の結果を待つ', async () =>
+    eq(await raceWithFallback(later('net', 30), async () => { throw new Error('x'); }, 5), 'net'));
+});
+
+describe('validate（レートの保存分）', () => {
+  const snap = { at: Date.UTC(2026, 11, 9), rates: { date: '2026-12-08', last: { JPY: 1, USD: 0.0066 }, prev: { JPY: 1, USD: 0.0067 } } };
+  test('正しい形は通す', () => ok(isRatesSnapshot(snap)));
+  test('壊れた形は通さない', () => {
+    ok(!isRatesSnapshot(null), 'null');
+    ok(!isRatesSnapshot({ ...snap, at: 'x' }), '取得時刻');
+    ok(!isRatesSnapshot({ ...snap, rates: { ...snap.rates, date: '12/8' } }), '日付');
+    ok(!isRatesSnapshot({ ...snap, rates: { ...snap.rates, last: { JPY: 1, USD: -1 } } }), '負のレート');
+    ok(!isRatesSnapshot({ ...snap, rates: { ...snap.rates, last: { JPY: 1, USD: '0.1' } } }), '文字列');
+    ok(!isRatesSnapshot({ ...snap, rates: { ...snap.rates, last: { USD: 0.0066 } } }), 'JPY がない');
+    ok(!isRatesSnapshot({ ...snap, rates: { ...snap.rates, prev: [] } }), '配列');
+  });
+  test('設定の書き出しの対象外', () => ok(!('rates' in SETTINGS)));
 });

@@ -25,7 +25,13 @@ export const isAlert = a => isObj(a) && isNum(a.id) && isPairKey(a.pair) && (isP
     && ['waiting', 'hit'].includes(a.status) && orNull(isDateStr)(a.hitDate) && orNull(isNum)(a.hitRate)
     && (a.status === 'waiting' || (isDateStr(a.hitDate) && isNum(a.hitRate))));
 
-// 書き出す項目と、読み込むときの形のチェック（ニュースのキャッシュ fx:news:* は対象外）
+// 前回取得したレートの保存分（fx:rates）: { at: 取得時刻, rates: { date, last, prev } }。
+// last / prev は「1円あたりの各通貨」で、値はすべて正の数。設定の書き出しの対象外
+const isRateMap = v => isObj(v) && Object.entries(v).every(([k, x]) => isCodeStr(k) && isNum(x) && x > 0);
+export const isRatesSnapshot = v => isObj(v) && isTime(v.at) && isObj(v.rates) && isDateStr(v.rates.date)
+  && isRateMap(v.rates.last) && v.rates.last.JPY === 1 && isRateMap(v.rates.prev);
+
+// 書き出す項目と、読み込むときの形のチェック（ニュースのキャッシュ fx:news:*・レートの保存分 fx:rates は対象外）
 export const SETTINGS = {
   theme: v => ['auto', 'light', 'dark'].includes(v),
   auto: isBool, ma: isBool, bb: isBool, rsi: isBool,

@@ -14,7 +14,7 @@ const firedToday = a => isPct(a) && !!state.rates && a.lastHit === state.rates.d
 
 // アラートを判定する。レート指定は達成時に 1 回だけ、前日比は基準日ごとに 1 回知らせる
 export function checkAlerts() {
-  if (!state.rates) return;
+  if (!state.rates || state.ratesSaved) return; // 前回の保存分では判定しない
   const hits = evaluateAlerts(state.alerts, state.rates);
   if (!hits.length) return;
   applyHits(state.alerts, hits);

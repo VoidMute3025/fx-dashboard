@@ -4,7 +4,7 @@
 //   1 ファイルずつ裏で入れ替えると新旧のモジュールが混ざって動かなくなるため。
 //   → 画面のファイルを変えたら、必ず VERSION を上げる（上げないと利用者に届かない）
 // ・レートとニュースの API: ネット優先。つながらなければ前回取得したデータを返す
-const VERSION = 'v25';
+const VERSION = 'v26';
 // アラートの判定・レートの取得・保存先（画面と共有）。globalThis.fxAlertCore に入る
 // キャッシュの判定（テストと共有）。globalThis.fxSwCore に入る
 importScripts('./js/alert-core.js', './js/sw-core.js');
@@ -70,7 +70,7 @@ self.addEventListener('fetch', e => {
   const url = new URL(req.url);
 
   if (DATA_HOSTS.includes(url.hostname)) {
-    e.respondWith(networkFirst(req));
+    e.respondWith(networkFirst(e));
   } else if (req.mode === 'navigate' || SHELL_URLS.has(shellKey(req.url))) {
     e.respondWith(shellFirst(req));
   }
@@ -137,18 +137,21 @@ function recordBackgroundHits(rates) {
 }
 
 const MAX_DATA_ENTRIES = 40;
+// この時間で応答がなければ、前回のデータがある場合はそれを返す（電波が弱く応答が来ないとき向け）。
+// 画面側のタイムアウト（ニュース 8 秒・レート 15 秒）より短くして、画面が諦める前に返せるようにする
+const DATA_TIMEOUT = 5000;
 
-async function networkFirst(req) {
+async function networkFirst(e) {
+  const req = e.request;
   const cache = await caches.open(DATA_CACHE);
-  try {
-    const res = await fetch(req);
-    if (res.ok) { await cache.put(req, res.clone()); trimCache(cache); }
+  const network = fetch(req).then(async res => {
+    if (res.ok) { await cache.put(req, res.clone()); await trimCache(cache); }
     return res;
-  } catch (err) {
-    const hit = await cache.match(req) || await closestRange(cache, req);
-    if (hit) return hit;
-    throw err;
-  }
+  });
+  // 先にキャッシュを返しても、通信は最後まで続けてキャッシュを新しくする
+  e.waitUntil(network.catch(() => {}));
+  return fxSwCore.raceWithFallback(network,
+    async () => await cache.match(req) || await closestRange(cache, req), DATA_TIMEOUT);
 }
 
 // 期間指定の URL は開始日が毎日変わるので、同じ条件で開始日がいちばん近いキャッシュを返す

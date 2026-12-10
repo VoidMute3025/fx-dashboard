@@ -32,5 +32,21 @@
   // 件数を max に抑えるために消すもの（keys は古い順＝追加順）
   const keysToTrim = (keys, max) => keys.slice(0, Math.max(0, keys.length - max));
 
-  globalThis.fxSwCore = { RANGE_PATH, shellKey, pickClosestRange, keysToTrim };
+  // 通信（network: Promise）を待ちつつ、ms たっても終わらなければ fallback()（キャッシュを探す。なければ null）を返す。
+  // fallback で見つからなければ通信を待ち続ける。通信が失敗したときも fallback を試し、なければ通信の例外を返す
+  function raceWithFallback(network, fallback, ms) {
+    return new Promise((resolve, reject) => {
+      let done = false;
+      const finish = (fn, v) => { if (!done) { done = true; clearTimeout(timer); fn(v); } };
+      const tryFallback = async () => { try { return await fallback(); } catch { return null; } };
+      const timer = setTimeout(async () => { const hit = await tryFallback(); if (hit) finish(resolve, hit); }, ms);
+      network.then(v => finish(resolve, v), async err => {
+        if (done) return;
+        const hit = await tryFallback();
+        hit ? finish(resolve, hit) : finish(reject, err);
+      });
+    });
+  }
+
+  globalThis.fxSwCore = { RANGE_PATH, shellKey, pickClosestRange, keysToTrim, raceWithFallback };
 })();
