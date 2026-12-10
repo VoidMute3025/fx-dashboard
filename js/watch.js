@@ -4,19 +4,15 @@ import { $, store, esc } from './util.js';
 import { pairOf, pairLabel } from './pairs.js';
 import { state, curName } from './state.js';
 import { syncUI } from './chart.js';
-import { rateCardBody, selectPair } from './rates.js';
+import { rateCardBody, selectPair, fillCurrencySelects } from './rates.js';
 import { markCards } from './alerts.js';
 
 function saveWatch() { store.set('watch', state.watch); buildPairSelect(); }
 
-// 追加フォームの通貨選択肢（レート取得後に1回だけ作る。force で作り直す）
+// 追加フォームの通貨選択肢（レート取得後に1回だけ作る。force で作り直す）。換算と同じ選択肢
 export function fillWatchSelects(force = false) {
   if (!state.rates || ($('watch-base').options.length && !force)) return;
-  const codes = Object.keys(state.rates.last).sort();
-  const opts = codes.map(c => `<option value="${c}">${c}（${esc(curName(c))}）</option>`).join('');
-  const keep = [$('watch-base').value || 'EUR', $('watch-quote').value || 'USD'];
-  $('watch-base').innerHTML = opts; $('watch-quote').innerHTML = opts;
-  [$('watch-base').value, $('watch-quote').value] = keep;
+  fillCurrencySelects(['watch-base', 'watch-quote'], ['EUR', 'USD']);
 }
 
 export function renderWatch() {

@@ -31,6 +31,18 @@ export function parseAmount(s) {
   return Number.isFinite(v) && v >= 0 ? v : NaN;
 }
 
+// 金額の小数点以下の桁数（ISO 4217 にもとづく Intl の値。JPY・KRW は 0、USD は 2 など）。
+// Intl が受け付けない形のコードは 2 桁にする
+const digitsCache = new Map();
+export function currencyDigits(code) {
+  if (!digitsCache.has(code)) {
+    let d = 2;
+    try { d = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: code }).resolvedOptions().maximumFractionDigits; } catch {}
+    digitsCache.set(code, d);
+  }
+  return digitsCache.get(code);
+}
+
 export function relTime(ms, now = Date.now()) {
   if (!ms) return '';
   const m = Math.round((now - ms) / 60000);

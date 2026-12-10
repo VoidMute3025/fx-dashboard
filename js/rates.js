@@ -1,6 +1,6 @@
 // 主要通貨（対円）のレート一覧と、通貨換算
 import { API, CURRENCIES, CONV_CODES } from './config.js';
-import { $, store, fmt, hhmm, esc, digitsFor, parseAmount } from './util.js';
+import { $, store, fmt, hhmm, esc, digitsFor, parseAmount, currencyDigits } from './util.js';
 import { pairOf, pairLabel } from './pairs.js';
 import { state, cross, curName } from './state.js';
 import { syncUI, loadChart, chartCache } from './chart.js';
@@ -67,11 +67,12 @@ export async function loadRates() {
 }
 
 /* ---------- 通貨換算 ---------- */
-const NO_DECIMALS = ['JPY', 'KRW', 'IDR', 'HUF', 'ISK']; // 単位の小さい通貨は小数なし
-const convDigits = code => NO_DECIMALS.includes(code) ? 0 : 2;
 const MAJOR = CONV_CODES.map(c => c.code);
 const convOption = c => `<option value="${esc(c)}">${esc(c)}（${esc(curName(c))}）</option>`;
-const fmtMoney = (v, code) => v.toLocaleString('ja-JP', { maximumFractionDigits: convDigits(code), minimumFractionDigits: convDigits(code) });
+const fmtMoney = (v, code) => {
+  const d = currencyDigits(code);
+  return v.toLocaleString('ja-JP', { maximumFractionDigits: d, minimumFractionDigits: d });
+};
 // 1 単位あたりのレート表示用：小さい値は桁を増やす
 const fmtRate = v => v.toLocaleString('ja-JP', { maximumSignificantDigits: 6, minimumSignificantDigits: 4 });
 
@@ -119,16 +120,23 @@ export function renderConverter() {
     `<span>${esc(curName(c))}: <b>${fmtMoney(conv(amount, from, c), c)}</b> ${esc(c)}</span>`).join('');
 }
 
-// 換算元・換算先の選択肢を、ウォッチリストと同じ全通貨で作り直す（レート取得後・通貨名の取得後）
-export function fillConvSelects() {
+// 通貨の選択欄（換算・ウォッチリストの追加フォームで共通）を、取得できた全通貨で作り直す。
+// 「主要通貨」（CONV_CODES の順）と「その他」（アルファベット順）に分ける。
+// 選択中の通貨がレートになければ defaults に戻す
+export function fillCurrencySelects(ids, defaults) {
   if (!state.rates) return;
   const codes = Object.keys(state.rates.last);
   const others = codes.filter(c => !MAJOR.includes(c)).sort();
   const opts = `<optgroup label="主要通貨">${MAJOR.filter(c => codes.includes(c)).map(convOption).join('')}</optgroup>`
     + (others.length ? `<optgroup label="その他">${others.map(convOption).join('')}</optgroup>` : '');
-  const keep = [[$('conv-from').value, 'JPY'], [$('conv-to').value, 'USD']].map(([v, d]) => codes.includes(v) ? v : d);
-  $('conv-from').innerHTML = opts; $('conv-to').innerHTML = opts;
-  [$('conv-from').value, $('conv-to').value] = keep;
+  const keep = ids.map((id, i) => codes.includes($(id).value) ? $(id).value : defaults[i]);
+  ids.forEach((id, i) => { $(id).innerHTML = opts; $(id).value = keep[i]; });
+}
+
+// 換算元・換算先の選択肢を作り直す（レート取得後・通貨名の取得後）
+export function fillConvSelects() {
+  if (!state.rates) return;
+  fillCurrencySelects(['conv-from', 'conv-to'], ['JPY', 'USD']);
   renderConverter();
 }
 

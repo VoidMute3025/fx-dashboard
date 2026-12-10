@@ -86,6 +86,10 @@ try {
   const wantNzd = (10000 / YEN.NZD).toLocaleString('ja-JP', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   check('換算（10,000 JPY → NZD）', convNzd === `10,000 JPY = ${wantNzd} NZD`, convNzd);
   check('換算先の NZD が金額一覧に出る', (await page.locator('#conv-all').textContent()).includes('NZD'));
+  const optsOf = sel => page.locator(`${sel} option`).evaluateAll(os => os.map(o => o.value).join());
+  check('換算とウォッチリストの通貨の選択肢が同じ', await optsOf('#conv-to') === await optsOf('#watch-base'));
+  check('ウォッチリストの選択肢も主要通貨／その他に分かれる',
+    (await page.locator('#watch-base optgroup').evaluateAll(gs => gs.map(g => g.label).join())) === '主要通貨,その他');
   await page.locator('#news a').first().waitFor();
   check('ニュースの記事が表示される', await page.locator('#news a').count() === NEWS.items.length);
 

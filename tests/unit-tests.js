@@ -1,6 +1,6 @@
 // 純粋な関数（DOM や通信に依存しないもの）のテスト
 import { describe, test, eq, near, ok, throws } from './harness.js';
-import { ymd, daysAgo, esc, digitsFor, safeUrl, parseAmount, relTime } from '../js/util.js';
+import { ymd, daysAgo, esc, digitsFor, safeUrl, parseAmount, relTime, currencyDigits } from '../js/util.js';
 import { pairOf, pairLabel, crossRate } from '../js/pairs.js';
 import { sma, bollinger, rsi } from '../js/indicators.js';
 import { berlinNow, nextBusinessDay, newRatesMayExist } from '../js/schedule.js';
@@ -32,6 +32,11 @@ describe('util', () => {
     eq(parseAmount('１２３．５'), 123.5);
     eq(parseAmount('-1'), NaN);
     eq(parseAmount('abc'), NaN);
+  });
+  test('currencyDigits は通貨ごとの小数点以下の桁数（形の違うコードは 2）', () => {
+    ['JPY', 'KRW', 'IDR', 'HUF', 'ISK'].forEach(c => eq(currencyDigits(c), 0, c));
+    ['USD', 'EUR', 'NZD'].forEach(c => eq(currencyDigits(c), 2, c));
+    eq(currencyDigits('xx'), 2);
   });
   test('relTime', () => {
     const now = Date.UTC(2026, 11, 8, 12);
