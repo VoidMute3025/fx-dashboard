@@ -2,7 +2,7 @@
 import { API, CURRENCIES, CONV_CODES } from './config.js';
 import { $, store, fmt, hhmm, esc, digitsFor, parseAmount } from './util.js';
 import { pairOf, pairLabel } from './pairs.js';
-import { state, cross } from './state.js';
+import { state, cross, curName } from './state.js';
 import { syncUI, loadChart, chartCache } from './chart.js';
 import { fillWatchSelects, renderWatch } from './watch.js';
 import { checkAlerts, renderAlerts, prefillAlertTarget, markCards } from './alerts.js';
@@ -45,11 +45,10 @@ export async function loadRates() {
     renderRateGrid();
     fillWatchSelects();
     renderWatch();
-    // 換算用：1通貨あたりの円
-    state.yen = { JPY: 1 };
-    CURRENCIES.forEach(c => state.yen[c.code] = 1 / state.rates.last[c.code]);
+    // 換算用：1通貨あたりの円（ウォッチリストと同じく、取得できた全通貨）
+    state.yen = Object.fromEntries(Object.entries(state.rates.last).map(([c, v]) => [c, 1 / v]));
     state.rateDate = last;
-    renderConverter();
+    fillConvSelects();
     checkAlerts();
     renderAlerts();
     if (!$('alert-target').value) prefillAlertTarget();
@@ -68,7 +67,10 @@ export async function loadRates() {
 }
 
 /* ---------- 通貨換算 ---------- */
-const convDigits = code => (code === 'JPY' || code === 'KRW') ? 0 : 2;
+const NO_DECIMALS = ['JPY', 'KRW', 'IDR', 'HUF', 'ISK']; // 単位の小さい通貨は小数なし
+const convDigits = code => NO_DECIMALS.includes(code) ? 0 : 2;
+const MAJOR = CONV_CODES.map(c => c.code);
+const convOption = c => `<option value="${esc(c)}">${esc(c)}（${esc(curName(c))}）</option>`;
 const fmtMoney = (v, code) => v.toLocaleString('ja-JP', { maximumFractionDigits: convDigits(code), minimumFractionDigits: convDigits(code) });
 // 1 単位あたりのレート表示用：小さい値は桁を増やす
 const fmtRate = v => v.toLocaleString('ja-JP', { maximumSignificantDigits: 6, minimumSignificantDigits: 4 });
@@ -99,20 +101,42 @@ export function renderConverter() {
     $('conv-rate').textContent = ''; $('conv-all').innerHTML = '';
     return;
   }
+  const missing = [from, to].filter(c => !state.yen[c]);
+  if (missing.length) {
+    $('conv-result').innerHTML = `<span class="err">${esc(missing.join('・'))} はレートなし</span>`;
+    $('conv-rate').textContent = ''; $('conv-all').innerHTML = '';
+    return;
+  }
   const conv = (v, a, b) => v * state.yen[a] / state.yen[b];
   $('conv-result').textContent = `${fmtMoney(amount, from)} ${from} = ${fmtMoney(conv(amount, from, to), to)} ${to}`;
   // 値が 1 以上になる向き（例: 1 USD = 161 JPY）を先に表示
   const [hi, lo] = conv(1, from, to) >= 1 ? [from, to] : [to, from];
   $('conv-rate').textContent = from === to ? '' :
     `1 ${hi} = ${fmtRate(conv(1, hi, lo))} ${lo} ／ 1 ${lo} = ${fmtRate(conv(1, lo, hi))} ${hi}（基準日 ${state.rateDate}）`;
-  $('conv-all').innerHTML = CONV_CODES.filter(c => c.code !== from).map(c =>
-    `<span>${c.name}: <b>${fmtMoney(conv(amount, from, c.code), c.code)}</b> ${c.code}</span>`).join('');
+  // 一覧は主要通貨。換算先が主要通貨以外なら、それも足す
+  const list = MAJOR.includes(to) ? MAJOR : [...MAJOR, to];
+  $('conv-all').innerHTML = list.filter(c => c !== from).map(c =>
+    `<span>${esc(curName(c))}: <b>${fmtMoney(conv(amount, from, c), c)}</b> ${esc(c)}</span>`).join('');
+}
+
+// 換算元・換算先の選択肢を、ウォッチリストと同じ全通貨で作り直す（レート取得後・通貨名の取得後）
+export function fillConvSelects() {
+  if (!state.rates) return;
+  const codes = Object.keys(state.rates.last);
+  const others = codes.filter(c => !MAJOR.includes(c)).sort();
+  const opts = `<optgroup label="主要通貨">${MAJOR.filter(c => codes.includes(c)).map(convOption).join('')}</optgroup>`
+    + (others.length ? `<optgroup label="その他">${others.map(convOption).join('')}</optgroup>` : '');
+  const keep = [[$('conv-from').value, 'JPY'], [$('conv-to').value, 'USD']].map(([v, d]) => codes.includes(v) ? v : d);
+  $('conv-from').innerHTML = opts; $('conv-to').innerHTML = opts;
+  [$('conv-from').value, $('conv-to').value] = keep;
+  renderConverter();
 }
 
 export function initConverter() {
-  const opts = CONV_CODES.map(c => `<option value="${c.code}">${c.code}（${c.name}）</option>`).join('');
-  $('conv-from').innerHTML = opts; $('conv-to').innerHTML = opts;
   const saved = store.get('conv', { amount: '10,000', from: 'JPY', to: 'USD' });
+  // レート取得前は主要通貨だけ。保存した通貨が主要通貨以外でも選択が消えないよう、その場だけ足す
+  const opts = [...new Set([...MAJOR, saved.from, saved.to])].map(convOption).join('');
+  $('conv-from').innerHTML = opts; $('conv-to').innerHTML = opts;
   $('conv-amount').value = saved.amount;
   $('conv-from').value = saved.from; $('conv-to').value = saved.to;
   $('conv-amount').oninput = renderConverter;

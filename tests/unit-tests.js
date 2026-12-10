@@ -257,6 +257,12 @@ describe('validate（設定ファイル）', () => {
   });
   test('alerts は id の重複を通さない', () => ok(!SETTINGS.alerts([price, { ...pct, id: 1 }])));
   test('compare は対象の通貨コードだけ', () => { ok(SETTINGS.compare(['USD', 'EUR'])); ok(!SETTINGS.compare(['USD', 'XXX'])); });
+  test('conv は主要通貨以外の通貨コードも通す（ウォッチリストと同じ全通貨）', () => {
+    ok(SETTINGS.conv({ amount: '1', from: 'NZD', to: 'JPY' }));
+    ok(!SETTINGS.conv({ amount: '1', from: 'nzd', to: 'JPY' }), '小文字');
+    ok(!SETTINGS.conv({ amount: '1', from: 'XX', to: 'JPY' }), '2 文字');
+    ok(!SETTINGS.conv({ amount: 1, from: 'USD', to: 'JPY' }), '金額が文字列でない');
+  });
   test('newsCur はプロトタイプのキー（toString など）を通さない', () => {
     ok(SETTINGS.newsCur('all')); ok(SETTINGS.newsCur('USD'));
     ok(!SETTINGS.newsCur('toString')); ok(!SETTINGS.newsCur('constructor'));

@@ -4,7 +4,7 @@ import { $, store, getJSON, download } from './util.js';
 import { state, apiNames } from './state.js';
 import { newRatesMayExist } from './schedule.js';
 import { chart, syncUI, loadChart, buildCsv, resetZoom, toggleTable } from './chart.js';
-import { loadRates, initConverter } from './rates.js';
+import { loadRates, initConverter, fillConvSelects } from './rates.js';
 import { fillWatchSelects, renderWatch, addWatch, buildPairSelect } from './watch.js';
 import { addAlert, prefillAlertTarget, syncAlertForm, renderAlerts, renderHistory, clearHistory, syncPermButton,
   applyBackgroundHits, syncBackgroundCheck, cancelEdit, initNotifyPrefs } from './alerts.js';
@@ -131,7 +131,7 @@ $('watch-add').onclick = addWatch;
 getJSON(`${API}/currencies`).then(n => {
   Object.assign(apiNames, n);
   // レート取得が先に終わっていたら、名前付きで作り直す
-  if (state.rates) { fillWatchSelects(true); renderWatch(); buildPairSelect(); }
+  if (state.rates) { fillWatchSelects(true); renderWatch(); buildPairSelect(); fillConvSelects(); }
 }).catch(() => {});
 
 /* ---------- チャート ---------- */

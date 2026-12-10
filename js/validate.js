@@ -1,5 +1,5 @@
 // 設定ファイル（書き出し・読み込み）の項目と、読み込むときの形のチェック
-import { CURRENCIES, CONV_CODES, CUR_WORDS } from './config.js';
+import { CURRENCIES, CUR_WORDS } from './config.js';
 import { isPct } from './alert-rules.js';
 
 export const isBool = v => typeof v === 'boolean';
@@ -12,6 +12,7 @@ export const isDateStr = v => isStr(v) && /^\d{4}-\d{2}-\d{2}$/.test(v);
 export const orNull = check => v => v === null || v === undefined || check(v);
 export const isTime = v => isNum(v) && !isNaN(new Date(v).getTime()); // toISOString が例外にならない範囲
 export const isCurCode = v => CURRENCIES.some(c => c.code === v);
+export const isCodeStr = v => isStr(v) && /^[A-Z]{3}$/.test(v);
 export const isHour = v => Number.isInteger(v) && v >= 0 && v <= 23;
 
 // アラート 1 件の形。描画や判定で使う項目がすべて正しい型か確かめる（壊れたファイルで画面が止まらないように）
@@ -31,7 +32,8 @@ export const SETTINGS = {
   alerts: v => Array.isArray(v) && v.every(isAlert) && new Set(v.map(a => a.id)).size === v.length, // id は削除・再設定で使うので重複不可
   alertHistory: v => Array.isArray(v) && v.every(h => isObj(h) && isTime(h.at) && isStr(h.text)),
   collapsed: isStrArr,
-  conv: v => isObj(v) && isStr(v.amount) && [v.from, v.to].every(c => CONV_CODES.some(x => x.code === c)),
+  // 換算はウォッチリストと同じ全通貨が対象。レートにない通貨は画面側で既定値に戻す
+  conv: v => isObj(v) && isStr(v.amount) && [v.from, v.to].every(isCodeStr),
   newsSaved: isStrArr,
   newsCur: v => v === 'all' || (isStr(v) && Object.hasOwn(CUR_WORDS, v)), // in だと toString なども通る
   newsRead: isStrArr,

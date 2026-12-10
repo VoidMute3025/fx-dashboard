@@ -8,7 +8,7 @@ const URL_ = process.argv[2] || 'http://localhost:8000/fx-dashboard.html';
 const NOW = new Date('2026-12-09T01:00:00Z'); // 水曜 10:00（日本時間）。ECB の当日分はまだ出ていない
 const LAST_DATE = '2026-12-08';
 // 1 単位あたりの円（最新の基準日の値。換算の期待値はここから計算する）
-const YEN = { USD: 150, EUR: 160, GBP: 190, AUD: 100, CAD: 110, CHF: 170, CNY: 21, KRW: 0.11 };
+const YEN = { USD: 150, EUR: 160, GBP: 190, AUD: 100, CAD: 110, CHF: 170, CNY: 21, KRW: 0.11, NZD: 90 }; // NZD は主要通貨以外の例
 
 /* ---------- 固定データ ---------- */
 // start〜LAST_DATE の平日。古い日ほど少しずらして、チャートや前日比が平らにならないようにする
@@ -24,7 +24,7 @@ const yenOn = (code, i, n) => code === 'JPY' ? 1 : YEN[code] * (1 + 0.002 * ((n 
 function frankfurter(url) {
   if (url.pathname === '/v1/currencies') {
     return { JPY: 'Japanese Yen', USD: 'United States Dollar', EUR: 'Euro', GBP: 'British Pound', AUD: 'Australian Dollar',
-      CAD: 'Canadian Dollar', CHF: 'Swiss Franc', CNY: 'Chinese Renminbi Yuan', KRW: 'South Korean Won' };
+      CAD: 'Canadian Dollar', CHF: 'Swiss Franc', CNY: 'Chinese Renminbi Yuan', KRW: 'South Korean Won', NZD: 'New Zealand Dollar' };
   }
   const m = url.pathname.match(/^\/v1\/(\d{4}-\d{2}-\d{2})\.\.$/);
   if (!m) return null;
@@ -80,6 +80,12 @@ try {
   const conv = await page.locator('#conv-result').textContent();
   const want = (10000 / YEN.USD).toLocaleString('ja-JP', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   check('換算（10,000 JPY → USD）', conv === `10,000 JPY = ${want} USD`, conv);
+  // 主要通貨以外（ウォッチリストと同じ全通貨が対象）
+  await page.selectOption('#conv-to', 'NZD');
+  const convNzd = await page.locator('#conv-result').textContent();
+  const wantNzd = (10000 / YEN.NZD).toLocaleString('ja-JP', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  check('換算（10,000 JPY → NZD）', convNzd === `10,000 JPY = ${wantNzd} NZD`, convNzd);
+  check('換算先の NZD が金額一覧に出る', (await page.locator('#conv-all').textContent()).includes('NZD'));
   await page.locator('#news a').first().waitFor();
   check('ニュースの記事が表示される', await page.locator('#news a').count() === NEWS.items.length);
 
