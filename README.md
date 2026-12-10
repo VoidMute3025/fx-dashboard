@@ -93,6 +93,7 @@ Node.js などは不要。上と同じように http で配信し、ブラウザ
 - `tests/harness.js` … 小さなテスト実行器（`describe` / `test` / `eq` / `near` / `ok` / `throws`）
 - `tests/unit-tests.js` … テスト本体
 - `tests/e2e.mjs` … 画面の E2E テスト（Playwright。下記の CI で実行）。レートとニュースの API を固定データに置き換え、時計も固定して、表示・換算・アラートの追加と削除・ニュースの自動更新（折りたたみ中は止まる）・`#` からの状態の復元を確かめる
+- `tests/run-local.ps1` … 下記の CI と同じテストを手元で一度に実行する（Windows の PowerShell）
 - `tests/check-sw.py` … `fx-sw.js` の `SHELL` の漏れ、`VERSION` の上げ忘れ、同梱ライブラリの `integrity` のずれを調べる（Python 3 の標準ライブラリだけで動く）
 
 `tests/` は Service Worker の対象外なので、常に最新のファイルで実行される。
@@ -105,15 +106,20 @@ push と pull request のたびに GitHub Actions（`.github/workflows/test.yml`
 2. 単体テスト：Ubuntu 上で `python3 -m http.server` を起動し、Playwright のヘッドレス Chromium で `tests/index.html` を開いて、`tests/run-headless.mjs` が結果を判定する（失敗したテストかコンソールエラーがあれば失敗）。
 3. E2E テスト：`tests/e2e.mjs` が `fx-dashboard.html` を開いて操作する。
 
-手元で同じことをするなら（2・3 は Node.js が必要）：
+手元で同じことをするなら、Python 3 と Node.js を入れたうえで、このフォルダで Playwright（版は `test.yml` と同じ）と Chromium を入れる：
 
 ```
-python tests/check-sw.py HEAD
-npm install --no-save playwright && npx playwright install chromium
-python -m http.server 8000
-node tests/run-headless.mjs
-node tests/e2e.mjs
+npm install --no-save --no-package-lock playwright@1.65.2
+npx playwright install chromium
 ```
+
+あとは `tests/run-local.ps1` が、ポート 8000 で静的サーバーを立て、1〜3 を順に実行する（SW の検査は直前の commit と比べる。ポートは `-Port` で変えられる）：
+
+```
+powershell -ExecutionPolicy Bypass -File tests/run-local.ps1
+```
+
+このフォルダに `package.json` がないため、`node_modules` がないと npm は上のフォルダに入れてしまう。先に空の `node_modules` フォルダを作っておく。
 
 ## 公開（更新）するとき
 
