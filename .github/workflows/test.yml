@@ -21,10 +21,12 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - name: Playwright と Chromium を入れる
+      - name: ESLint・Playwright・Chromium を入れる
         run: |
-          npm install --no-save --no-package-lock playwright@1.65.2
+          npm install --no-save --no-package-lock eslint@10.16.0 @eslint/js@10.0.1 globals@17.15.0 playwright@1.65.2
           npx playwright install --with-deps chromium
+      - name: Lint（ESLint）
+        run: npx eslint .
       - name: 静的サーバーを起動
         run: |
           python3 -m http.server 8000 &

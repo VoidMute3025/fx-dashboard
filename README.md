@@ -21,7 +21,7 @@
 | 用途 | 取得元 | 備考 |
 |---|---|---|
 | レート | [Frankfurter API](https://frankfurter.dev/) | 欧州中央銀行（ECB）の参照レート。営業日の 16:00（中央ヨーロッパ時間）ごろに 1 日 1 回更新（[ECB](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html)） |
-| ニュース | Bing ニュース → Google ニュース → Yahoo!ニュース（経済）の RSS | [rss2json](https://rss2json.com/) 経由で取得 |
+| ニュース | Bing ニュース → Google ニュース → Yahoo!ニュース（経済）の RSS | [rss2json](https://rss2json.com/) 経由で取得。3 つとも rss2json を通すので、rss2json が止まると全部取れなくなる（そのときは保存済みの記事を表示）。2026-12 時点で試した公開の CORS プロキシ（allorigins・codetabs・corsproxy.io）は使えなかったため、切り替え先はない |
 | チャート描画 | Chart.js 4.4.1、chartjs-plugin-zoom 2.2.0、hammerjs 2.0.8 | `vendor/` に同梱（jsDelivr の配布物そのまま）。SRI（integrity）付きで読み込む |
 
 ## ファイル構成
@@ -52,7 +52,9 @@ js/                        JavaScript（ES モジュール）
   chart.js / rates.js / watch.js / alerts.js / news.js / hash.js / settings.js / pwa.js
                            各セクションの処理
 tests/                     テスト（ブラウザで実行）
+eslint.config.mjs          ESLint の設定
 .github/workflows/test.yml テストの自動実行（GitHub Actions）
+.github/dependabot.yml     GitHub Actions の版の更新確認（Dependabot）
 ```
 
 DOM や通信に依存しない関数は `config.js`・`util.js`・`pairs.js`・`alert-core.js`・`sw-core.js`・`indicators.js`・`schedule.js`・`alert-rules.js`・`validate.js`・`news-utils.js` に置き、テストから直接読み込めるようにしている。
@@ -103,17 +105,18 @@ Node.js などは不要。上と同じように http で配信し、ブラウザ
 push と pull request のたびに GitHub Actions（`.github/workflows/test.yml`）が次を実行する。どれかが失敗するとジョブが失敗する。結果は上のバッジと GitHub の Actions タブで確認できる。
 
 1. `tests/check-sw.py`：push なら直前の commit、pull request なら基準のブランチと比べて、画面のファイルが変わったのに `VERSION` が同じなら失敗する。`js/` のファイルが `SHELL` から漏れていても失敗する。
-2. 単体テスト：Ubuntu 上で `python3 -m http.server` を起動し、Playwright のヘッドレス Chromium で `tests/index.html` を開いて、`tests/run-headless.mjs` が結果を判定する（失敗したテストかコンソールエラーがあれば失敗）。
-3. E2E テスト：`tests/e2e.mjs` が `fx-dashboard.html` を開いて操作する。
+2. Lint：`npx eslint .`（設定は `eslint.config.mjs`。未定義の変数・使っていない変数・import 漏れなど）。
+3. 単体テスト：Ubuntu 上で `python3 -m http.server` を起動し、Playwright のヘッドレス Chromium で `tests/index.html` を開いて、`tests/run-headless.mjs` が結果を判定する（失敗したテストかコンソールエラーがあれば失敗）。
+4. E2E テスト：`tests/e2e.mjs` が `fx-dashboard.html` を開いて操作する。
 
-手元で同じことをするなら、Python 3 と Node.js を入れたうえで、このフォルダで Playwright（版は `test.yml` と同じ）と Chromium を入れる：
+手元で同じことをするなら、Python 3 と Node.js を入れたうえで、このフォルダで ESLint・Playwright（版は `test.yml` と同じ）と Chromium を入れる：
 
 ```
-npm install --no-save --no-package-lock playwright@1.65.2
+npm install --no-save --no-package-lock eslint@10.16.0 @eslint/js@10.0.1 globals@17.15.0 playwright@1.65.2
 npx playwright install chromium
 ```
 
-あとは `tests/run-local.ps1` が、ポート 8000 で静的サーバーを立て、1〜3 を順に実行する（SW の検査は直前の commit と比べる。ポートは `-Port` で変えられる）：
+あとは `tests/run-local.ps1` が、ポート 8000 で静的サーバーを立て、1〜4 を順に実行する（SW の検査は直前の commit と比べる。ポートは `-Port` で変えられる）：
 
 ```
 powershell -ExecutionPolicy Bypass -File tests/run-local.ps1
@@ -135,6 +138,12 @@ Service Worker は画面のファイルを **版（`fx-sw.js` の `VERSION`）�
 利用者の画面では、新しい版の Service Worker に切り替わると「新しいバージョンがあります」と表示され、［再読み込み］で反映される。ホーム画面から開きっぱなしの場合も、タブに戻ったとき（前回の確認から 1 時間以上たっていれば）更新を確かめる。
 
 レートとニュースのデータは `fx-data-v2` に別に保存しており、`VERSION` を上げても消えない。
+
+## 依存の更新
+
+- GitHub Actions（`actions/checkout` など）は Dependabot（`.github/dependabot.yml`）が毎週確かめ、新しい版があれば pull request を作る。CI が通ればマージする。
+- npm で入れるもの（ESLint・`@eslint/js`・`globals`・Playwright）は `package.json` がないので Dependabot の対象外。ときどき `npm view <名前> version` で最新の版を確かめ、上げるときは `test.yml` の `npm install` の行と、この README の手元の手順を一緒に直す（`run-local.ps1` は `test.yml` から読む）。
+- `vendor/` のライブラリは「公開（更新）するとき」の 3 の手順で差し替える。
 
 ## 設定の保存
 

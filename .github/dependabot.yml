@@ -1,0 +1,8 @@
+# GitHub Actions（actions/checkout など）の新しい版を毎週確かめ、あれば pull request を作る。
+# npm で入れるもの（Playwright・ESLint）は package.json がないため対象外。README の「依存の更新」を参照
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

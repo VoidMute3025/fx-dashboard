@@ -3,7 +3,7 @@ import { API, PERIODS, NEWS_PRESETS, NEWS_INTERVAL, RATES_INTERVAL } from './con
 import { $, store, getJSON, download } from './util.js';
 import { state, apiNames } from './state.js';
 import { newRatesMayExist } from './schedule.js';
-import { chart, syncUI, loadChart, buildCsv, resetZoom, toggleTable, initComparePicks, buildComparePicks } from './chart.js';
+import { chart, chartCache, syncUI, loadChart, buildCsv, resetZoom, toggleTable, initComparePicks, buildComparePicks } from './chart.js';
 import { loadRates, initConverter, fillConvSelects, setConverterFromUrl } from './rates.js';
 import { fillWatchSelects, renderWatch, addWatch, buildPairSelect } from './watch.js';
 import { addAlert, prefillAlertTarget, syncAlertForm, renderAlerts, renderHistory, clearHistory, syncPermButton,
@@ -13,7 +13,9 @@ import { writeHash, applyHash } from './hash.js';
 import { exportSettings, importSettings } from './settings.js';
 import { initPwa } from './pwa.js';
 
-const reloadRates = () => { loadRates(); loadChart(); };
+// レートを取り直すとき（手動・自動更新・オンライン復帰）は、チャートも最新を取る。
+// 起動時は直前に読み込んだチャートを使い回せるよう、キャッシュを消さずに loadRates だけ呼ぶ
+const reloadRates = () => { chartCache.clear(); loadRates(); loadChart(); };
 
 /* ---------- 自動更新 ---------- */
 // 30秒ごとに期限切れかを確認し、タブが非表示の間は何もしない。

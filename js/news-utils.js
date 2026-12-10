@@ -23,7 +23,7 @@ export function realLink(link) {
 export function titleKey(t) {
   return String(t || '').normalize('NFKC').toLowerCase()
     .replace(/\s*[-|｜–—]\s*[^-|｜–—]{1,30}$/, '')   // 「… - 配信元」
-    .replace(/[（(【\[][^）)】\]]{1,20}[）)】\]]\s*$/, '') // 末尾の（配信元）
+    .replace(/[（(【[][^）)】\]]{1,20}[）)】\]]\s*$/, '') // 末尾の（配信元）
     .replace(/[\s\p{P}\p{S}]/gu, '');
 }
 

@@ -1,7 +1,7 @@
 ﻿# 手元で CI（.github/workflows/test.yml）と同じテストを実行する。
 #   powershell -ExecutionPolicy Bypass -File tests/run-local.ps1 [-Port 8000]
-# 必要なもの: Python 3、Node.js、このフォルダの node_modules に Playwright（バージョンは CI と同じ）と Chromium。
-#   npm install --no-save --no-package-lock playwright@<test.yml と同じ版>
+# 必要なもの: Python 3、Node.js、このフォルダの node_modules に ESLint・Playwright（バージョンは CI と同じ）と Chromium。
+#   npm install --no-save --no-package-lock <test.yml の npm install と同じもの>
 #   npx playwright install chromium
 param([int]$Port = 8000)
 
@@ -15,10 +15,12 @@ foreach ($cmd in 'python', 'node') {
 }
 
 # Playwright の版は CI の設定から読む（ずれると結果が変わりうるため）
-$want = [regex]::Match((Get-Content .github/workflows/test.yml -Raw), 'playwright@([\d.]+)').Groups[1].Value
+$yml = Get-Content .github/workflows/test.yml -Raw
+$install = [regex]::Match($yml, 'npm install [^\r\n]+').Value
+$want = [regex]::Match($yml, 'playwright@([\d.]+)').Groups[1].Value
 $pkg = 'node_modules/playwright/package.json'
-if (-not (Test-Path $pkg)) {
-  Stop-Run "Playwright がありません。次を実行してください:`n  npm install --no-save --no-package-lock playwright@$want`n  npx playwright install chromium"
+if (-not (Test-Path $pkg) -or -not (Test-Path 'node_modules/eslint/package.json')) {
+  Stop-Run "ESLint か Playwright がありません。次を実行してください:`n  $install`n  npx playwright install chromium"
 }
 $have = (Get-Content $pkg -Raw | ConvertFrom-Json).version
 if ($want -and $have -ne $want) {
@@ -40,6 +42,7 @@ try {
 
   $steps = @(
     @{ name = 'SW の検査（直前の commit と比較）'; exe = 'python'; args = @('tests/check-sw.py', 'HEAD') },
+    @{ name = 'Lint（ESLint）'; exe = 'npx'; args = @('--no-install', 'eslint', '.') },
     @{ name = '単体テスト'; exe = 'node'; args = @('tests/run-headless.mjs', "$base/tests/index.html") },
     @{ name = '画面の E2E テスト'; exe = 'node'; args = @('tests/e2e.mjs', "$base/fx-dashboard.html") }
   )

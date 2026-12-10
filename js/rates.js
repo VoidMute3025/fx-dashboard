@@ -5,7 +5,7 @@ import { $, store, fmt, hhmm, esc, digitsFor, parseAmount, currencyDigits, relTi
 import { isRatesSnapshot } from './validate.js';
 import { pairOf, pairLabel } from './pairs.js';
 import { state, cross, curName } from './state.js';
-import { syncUI, loadChart, chartCache, buildComparePicks } from './chart.js';
+import { syncUI, loadChart, buildComparePicks } from './chart.js';
 import { fillWatchSelects, renderWatch } from './watch.js';
 import { checkAlerts, renderAlerts, prefillAlertTarget, markCards } from './alerts.js';
 
@@ -68,8 +68,8 @@ function showSavedRates() {
   $('rates-stamp').textContent = savedStamp();
 }
 
+// チャートのキャッシュは消さない（取り直すときは呼び出し側＝main.js の reloadRates が消す）
 export async function loadRates() {
-  chartCache.clear(); // レートを取り直すときはチャートも最新を取る（呼び出し側はこの後 loadChart する）
   const grid = $('rate-grid');
   showSavedRates();
   try {
