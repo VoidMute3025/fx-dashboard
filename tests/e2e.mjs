@@ -125,6 +125,18 @@ try {
   const page2 = await open('#pair=EURUSD&p=1Y');
   check('# の通貨ペアを復元', await page2.locator('#pair').inputValue() === 'EUR/USD');
   check('# の期間を復元', await page2.locator('#periods .btn[data-days="365"]').evaluate(b => b.classList.contains('active')));
+  // 換算を変えると、打ち終わり（0.5 秒後）に # へ入る
+  await page2.selectOption('#conv-to', 'GBP');
+  await page2.clock.runFor(600);
+  check('換算を変えると # に入る', (await page2.evaluate(() => location.hash)).includes('conv=JPYGBP'));
+  // アドレスバーで # を書き換えたとき（hashchange）
+  await page2.evaluate(() => new Promise(r => {
+    addEventListener('hashchange', () => r(), { once: true });
+    location.hash = '#pair=EURUSD&p=1Y&conv=EURNZD&amt=5000';
+  }));
+  const wantUrl = (5000 * YEN.EUR / YEN.NZD).toLocaleString('ja-JP', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const convUrl = await page2.locator('#conv-result').textContent();
+  check('# の換算を復元（5,000 EUR → NZD）', convUrl === `5,000.00 EUR = ${wantUrl} NZD`, convUrl);
   await page2.locator('#stats b').first().waitFor();
   check('チャートの統計が表示される', (await page2.locator('#stats').textContent()).includes('期間'));
   await page2.close();

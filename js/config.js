@@ -11,6 +11,7 @@ export const CURRENCIES = [
   { code: 'KRW', name: '韓国ウォン',   color: '#84cc16', unit: 100 },
 ];
 export const CONV_CODES = [{ code: 'JPY', name: '日本円' }, ...CURRENCIES];
+export const CONV_DEFAULT = { amount: 10000, from: 'JPY', to: 'USD' }; // 換算の既定値（URL ではこの値のとき省く）
 export const PERIODS = [ ['1M', 30], ['3M', 91], ['6M', 182], ['1Y', 365], ['5Y', 1826] ];
 export const MA_SPANS = [25, 75];
 export const MA_WARMUP_DAYS = 120; // 75営業日ぶんを確保するための余分な暦日

@@ -343,15 +343,28 @@ describe('hash（URL の # 以降）', () => {
     eq(hashFor({ ...base, mode: 'compare', compare: ['USD', 'EUR'], days: 182, ma: false }, '日銀 為替'), '#mode=compare&c=USD,EUR&p=6M&ma=0&news=boj');
     eq(hashFor(base, 'FOMC'), '#pair=USDJPY&p=3M&news=FOMC');
   });
+  test('hashFor は換算の既定値（JPY → USD・10,000）を省く', () => {
+    eq(hashFor(base, '為替', { amount: 10000, from: 'JPY', to: 'USD' }), '#pair=USDJPY&p=3M');
+    eq(hashFor(base, '為替', { amount: 5000.5, from: 'JPY', to: 'NZD' }), '#pair=USDJPY&p=3M&conv=JPYNZD&amt=5000.5');
+    eq(hashFor(base, '為替', { amount: NaN, from: 'USD', to: 'JPY' }), '#pair=USDJPY&p=3M&conv=USDJPY', '金額が不正なら省く');
+    eq(hashFor(base, '為替', { amount: 1, from: '', to: '' }), '#pair=USDJPY&p=3M', '換算の欄がまだない');
+  });
   test('parseHash は hashFor の逆', () => {
     const s = { ...base, pair: 'GBP/USD', days: 1826, rsi: true };
-    const { newsQ, ...out } = parseHash(hashFor(s, 'FOMC'));
+    const conv = { amount: 5000, from: 'EUR', to: 'NZD' };
+    const { newsQ, ...out } = parseHash(hashFor(s, 'FOMC', conv));
     eq(newsQ, 'FOMC');
-    eq(out, { mode: 'single', pair: 'GBP/USD', days: 1826, ma: true, bb: false, rsi: true });
+    eq(out, { mode: 'single', pair: 'GBP/USD', days: 1826, ma: true, bb: false, rsi: true, conv });
   });
   test('parseHash は不正な値を無視する', () => {
-    const r = parseHash('#pair=usdusd&p=9Y&c=usd,xxx');
+    const r = parseHash('#pair=usdusd&p=9Y&c=usd,xxx&conv=JPY&amt=-5');
     ok(!('pair' in r)); ok(!('days' in r)); eq(r.compare, ['USD']); eq(r.newsQ, '為替');
+    eq(r.conv, {}, '換算は今の表示のまま');
+  });
+  test('parseHash の換算は、書いてある項目だけ返す', () => {
+    eq(parseHash('#pair=USDJPY').conv, {});
+    eq(parseHash('#amt=500').conv, { amount: 500 });
+    eq(parseHash('#conv=usdnzd').conv, { from: 'USD', to: 'NZD' });
   });
 });
 

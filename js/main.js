@@ -4,7 +4,7 @@ import { $, store, getJSON, download } from './util.js';
 import { state, apiNames } from './state.js';
 import { newRatesMayExist } from './schedule.js';
 import { chart, syncUI, loadChart, buildCsv, resetZoom, toggleTable } from './chart.js';
-import { loadRates, initConverter, fillConvSelects } from './rates.js';
+import { loadRates, initConverter, fillConvSelects, setConverterFromUrl } from './rates.js';
 import { fillWatchSelects, renderWatch, addWatch, buildPairSelect } from './watch.js';
 import { addAlert, prefillAlertTarget, syncAlertForm, renderAlerts, renderHistory, clearHistory, syncPermButton,
   applyBackgroundHits, syncBackgroundCheck, cancelEdit, initNotifyPrefs } from './alerts.js';
@@ -162,11 +162,12 @@ $('auto').onchange = e => { state.auto = e.target.checked; store.set('auto', sta
 $('reload-rates').onclick = reloadRates;
 
 /* ---------- URL の # 以降 ---------- */
-if (location.hash.length > 1) { applyHash(); buildPairSelect(); }
+const applyUrl = () => { setConverterFromUrl(applyHash().conv); buildPairSelect(); };
+if (location.hash.length > 1) applyUrl();
 // アドレスバーで # 以降を書き換えたとき
 window.addEventListener('hashchange', () => {
   const news = $('news-q').value;
-  applyHash(); buildPairSelect(); syncUI(); loadChart();
+  applyUrl(); syncUI(); loadChart();
   if ($('news-q').value !== news) loadNews();
 });
 syncUI();

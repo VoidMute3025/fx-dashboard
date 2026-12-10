@@ -1,5 +1,6 @@
 // 主要通貨（対円）のレート一覧と、通貨換算
-import { API, CURRENCIES, CONV_CODES } from './config.js';
+import { API, CURRENCIES, CONV_CODES, CONV_DEFAULT } from './config.js';
+import { writeHash } from './hash.js';
 import { $, store, fmt, hhmm, esc, digitsFor, parseAmount, currencyDigits } from './util.js';
 import { pairOf, pairLabel } from './pairs.js';
 import { state, cross, curName } from './state.js';
@@ -76,13 +77,14 @@ const fmtMoney = (v, code) => {
 // 1 単位あたりのレート表示用：小さい値は桁を増やす
 const fmtRate = v => v.toLocaleString('ja-JP', { maximumSignificantDigits: 6, minimumSignificantDigits: 4 });
 
-// 入力欄の保存は、打ち終わってから 1 回だけ行う（1 文字ごとに localStorage に書かない）。
+// 入力欄の保存と URL への反映は、打ち終わってから 1 回だけ行う（1 文字ごとに localStorage や履歴に書かない）。
 // 保存前にページを閉じても失わないよう、pagehide でも書く
 const CONV_SAVE_DELAY = 500;
 let convTimer = 0;
 const saveConv = () => {
   clearTimeout(convTimer); convTimer = 0;
   store.set('conv', { amount: $('conv-amount').value, from: $('conv-from').value, to: $('conv-to').value });
+  writeHash();
 };
 const queueSaveConv = () => { clearTimeout(convTimer); convTimer = setTimeout(saveConv, CONV_SAVE_DELAY); };
 // flush: 保留中の保存をすぐ行う（書き出しの前）／ cancel: 取り消す（読み込んだ設定を古い値で上書きしないよう、読み込みの前）
@@ -95,7 +97,6 @@ addEventListener('pagehide', convSave.flush);
 export function renderConverter() {
   const from = $('conv-from').value, to = $('conv-to').value;
   const amount = parseAmount($('conv-amount').value);
-  queueSaveConv();
   if (!state.yen) { $('conv-result').textContent = 'レート取得待ち…'; return; }
   if (isNaN(amount)) {
     $('conv-result').innerHTML = '<span class="err">金額を数値で入力してください</span>';
@@ -140,19 +141,37 @@ export function fillConvSelects() {
   renderConverter();
 }
 
+// 金額と通貨を入れて表示する（保存はしない）。レート取得前は主要通貨の選択肢しかないので、
+// 主要通貨以外でも選択が消えないよう、その場だけ足す（取得後に fillConvSelects で作り直す）
+function putConverter(amount, from, to) {
+  if (!state.rates) {
+    const opts = [...new Set([...MAJOR, from, to])].map(convOption).join('');
+    $('conv-from').innerHTML = opts; $('conv-to').innerHTML = opts;
+  }
+  $('conv-amount').value = amount;
+  $('conv-from').value = from; $('conv-to').value = to;
+  if (state.rates) fillConvSelects(); else renderConverter(); // 取得後なら、レートにない通貨を既定値に戻す
+}
+
+// URL（# 以降）にある項目だけを表示する。その場の表示だけで、保存済みの設定は変えない
+export function setConverterFromUrl({ amount, from, to }) {
+  if (amount === undefined && from === undefined) return;
+  convSave.cancel();
+  putConverter(amount === undefined ? $('conv-amount').value : amount.toLocaleString('ja-JP', { maximumFractionDigits: 10 }),
+    from ?? $('conv-from').value, to ?? $('conv-to').value);
+}
+
 export function initConverter() {
-  const saved = store.get('conv', { amount: '10,000', from: 'JPY', to: 'USD' });
-  // レート取得前は主要通貨だけ。保存した通貨が主要通貨以外でも選択が消えないよう、その場だけ足す
-  const opts = [...new Set([...MAJOR, saved.from, saved.to])].map(convOption).join('');
-  $('conv-from').innerHTML = opts; $('conv-to').innerHTML = opts;
-  $('conv-amount').value = saved.amount;
-  $('conv-from').value = saved.from; $('conv-to').value = saved.to;
-  $('conv-amount').oninput = renderConverter;
-  $('conv-from').onchange = renderConverter;
-  $('conv-to').onchange = renderConverter;
+  const d = CONV_DEFAULT;
+  const saved = store.get('conv', { amount: d.amount.toLocaleString('ja-JP'), from: d.from, to: d.to });
+  putConverter(saved.amount, saved.from, saved.to);
+  // 利用者が変えたときだけ保存し、URL にも反映する
+  const changed = () => { renderConverter(); queueSaveConv(); };
+  $('conv-amount').oninput = changed;
+  $('conv-from').onchange = changed;
+  $('conv-to').onchange = changed;
   $('conv-swap').onclick = () => {
     [$('conv-from').value, $('conv-to').value] = [$('conv-to').value, $('conv-from').value];
-    renderConverter();
+    changed();
   };
-  renderConverter();
 }
