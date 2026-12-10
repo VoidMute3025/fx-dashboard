@@ -5,12 +5,12 @@ import { pairOf, pairLabel, crossRate } from '../js/pairs.js';
 import { sma, bollinger, rsi } from '../js/indicators.js';
 import { berlinNow, nextBusinessDay, newRatesMayExist } from '../js/schedule.js';
 import { isMet, pctMet, evaluateAlerts, applyHits, DEFAULT_NOTIFY, isQuiet, notificationsFor, nextAlertId } from '../js/alert-rules.js';
-import { CURRENCIES } from '../js/config.js';
+import { CURRENCIES, CUR_WORDS, COMPARE_MAX } from '../js/config.js';
 import { bgStore } from '../js/bg-sync.js';
 import { isPairKey, isAlert, SETTINGS, checkSettingsFile } from '../js/validate.js';
 import { realLink, titleKey, dedupe, parseFeed, newsSourceNote } from '../js/news-utils.js';
 import { hashFor, parseHash } from '../js/hash.js';
-import { csvCell } from '../js/chart.js';
+import { csvCell, compareColors } from '../js/chart.js';
 import '../js/sw-core.js'; // globalThis.fxSwCore（SW と共有）
 const { shellKey, pickClosestRange, keysToTrim } = globalThis.fxSwCore;
 
@@ -261,7 +261,13 @@ describe('validate（設定ファイル）', () => {
     ok(!isAlert({ ...price, pair: 'JPY/JPY' }), '同じ通貨');
   });
   test('alerts は id の重複を通さない', () => ok(!SETTINGS.alerts([price, { ...pct, id: 1 }])));
-  test('compare は対象の通貨コードだけ', () => { ok(SETTINGS.compare(['USD', 'EUR'])); ok(!SETTINGS.compare(['USD', 'XXX'])); });
+  test('compare は JPY 以外の通貨コードを重複なく COMPARE_MAX まで', () => {
+    ok(SETTINGS.compare(['USD', 'EUR'])); ok(SETTINGS.compare(['NZD', 'SEK']));
+    ok(!SETTINGS.compare(['USD', 'JPY']), 'JPY');
+    ok(!SETTINGS.compare(['USD', 'usd']), '小文字');
+    ok(!SETTINGS.compare(['USD', 'USD']), '重複');
+    ok(!SETTINGS.compare(Array.from({ length: COMPARE_MAX + 1 }, (_, i) => 'A' + String.fromCharCode(65 + i) + 'Z')), '上限を超える');
+  });
   test('conv は主要通貨以外の通貨コードも通す（ウォッチリストと同じ全通貨）', () => {
     ok(SETTINGS.conv({ amount: '1', from: 'NZD', to: 'JPY' }));
     ok(!SETTINGS.conv({ amount: '1', from: 'nzd', to: 'JPY' }), '小文字');
@@ -363,7 +369,7 @@ describe('hash（URL の # 以降）', () => {
     eq(out, { mode: 'single', pair: 'GBP/USD', days: 1826, ma: true, bb: false, rsi: true, conv });
   });
   test('parseHash は不正な値を無視する', () => {
-    const r = parseHash('#pair=usdusd&p=9Y&c=usd,xxx&conv=JPY&amt=-5');
+    const r = parseHash('#pair=usdusd&p=9Y&c=usd,jpy,x1&conv=JPY&amt=-5');
     ok(!('pair' in r)); ok(!('days' in r)); eq(r.compare, ['USD']); eq(r.newsQ, '為替');
     eq(r.conv, {}, '換算は今の表示のまま');
   });
@@ -371,6 +377,25 @@ describe('hash（URL の # 以降）', () => {
     eq(parseHash('#pair=USDJPY').conv, {});
     eq(parseHash('#amt=500').conv, { amount: 500 });
     eq(parseHash('#conv=usdnzd').conv, { from: 'USD', to: 'NZD' });
+  });
+});
+
+describe('比較チャートの色とニュースの絞り込み語', () => {
+  const color = code => CURRENCIES.find(c => c.code === code).color;
+  test('compareColors: 主要通貨は決まった色、その他は空いている色を順に', () => {
+    const r = compareColors(['NZD', 'USD', 'SEK']);
+    eq(r.USD, color('USD'));
+    eq(r.NZD, color('EUR'), 'USD の次に空いている色'); eq(r.SEK, color('GBP'));
+  });
+  test('compareColors: 上限まで選んでも色が重ならない', () => {
+    const codes = ['USD', 'EUR', 'NZD', 'SEK', 'BRL', 'TRY', 'ZAR', 'MXN'].slice(0, COMPARE_MAX);
+    eq(new Set(Object.values(compareColors(codes))).size, codes.length);
+  });
+  test('CUR_WORDS: その他の通貨の語が、似た語に当たらない', () => {
+    ok(CUR_WORDS.NZD.test('NZドルが上昇')); ok(!CUR_WORDS.USD.test('NZドルが上昇'), 'NZドルは米ドルではない');
+    ok(CUR_WORDS.ZAR.test('南アランド')); ok(!CUR_WORDS.ZAR.test('南アジア'));
+    ok(CUR_WORDS.INR.test('インドルピー')); ok(!CUR_WORDS.INR.test('インドネシア'));
+    ok(CUR_WORDS.TRY.test('トルコリラ')); ok(!CUR_WORDS.TRY.test('try again'), '英単語');
   });
 });
 

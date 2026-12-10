@@ -4,7 +4,8 @@
    ma と news は既定値（移動平均あり・為替全般）のとき、bb と rsi はオフのとき、
    conv と amt は既定値（JPY → USD・10,000）のときは省く（読むときは、ない項目は今の表示のまま）。
    news は定番なら短い名前、保存したキーワードならその語をそのまま入れる */
-import { CURRENCIES, PERIODS, NEWS_PRESETS, CONV_DEFAULT } from './config.js';
+import { PERIODS, NEWS_PRESETS, CONV_DEFAULT } from './config.js';
+import { cleanCompare } from './validate.js';
 import { $, parseAmount } from './util.js';
 import { state } from './state.js';
 import { buildNewsSelect } from './news.js';
@@ -38,7 +39,7 @@ export function parseHash(hash) {
   const per = PERIODS.find(([l]) => l === (p.get('p') || '').toUpperCase());
   if (per) out.days = per[1];
   if (p.has('c')) {
-    const c = p.get('c').toUpperCase().split(',').filter(x => CURRENCIES.some(y => y.code === x));
+    const c = cleanCompare(p.get('c').toUpperCase().split(','));
     if (c.length) out.compare = c;
   }
   out.ma = p.get('ma') !== '0';

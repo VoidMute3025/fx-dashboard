@@ -37,7 +37,13 @@ h2 .stamp { font-size: 12px; font-weight: normal; color: var(--muted); }
 select, button.btn { font: inherit; font-size: 13px; padding: 5px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; }
 button.btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
 .compare-picks { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-bottom: 10px; }
-.compare-picks .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+.compare-picks .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; box-shadow: inset 0 0 0 1px var(--line); }
+.compare-picks label:has(input:disabled) { opacity: .45; cursor: default; }
+.compare-more { font-size: 13px; margin-bottom: 10px; }
+.compare-more summary { cursor: pointer; color: var(--muted); width: fit-content; margin-bottom: 6px; }
+.compare-more summary:hover { color: var(--accent); }
+.compare-note { font-size: 12px; color: var(--muted); margin: -4px 0 10px; }
+.compare-note:empty { display: none; }
 .chart-wrap { position: relative; height: 360px; }
 .chart-wrap.tall { height: 470px; }
 .chart-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: -4px 0 10px; font-size: 12px; color: var(--muted); }
@@ -58,6 +64,13 @@ body.dragging-watch { cursor: grabbing; user-select: none; }
 .chip { font: inherit; font-size: 12px; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--muted); cursor: pointer; }
 .chip:hover { border-color: var(--accent); }
 .chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+/* ニュースの通貨チップの「その他」：開くと下の行にその他の通貨が並ぶ */
+.news-cur-more summary { list-style: none; }
+.news-cur-more summary::-webkit-details-marker { display: none; }
+.news-cur-more summary::after { content: ' ▸'; }
+.news-cur-more[open] { flex-basis: 100%; }
+.news-cur-more[open] summary { margin-bottom: 4px; width: fit-content; }
+.news-cur-more[open] summary::after { content: ' ▾'; }
 .news-kw { display: flex; flex-wrap: wrap; gap: 6px; }
 .news-kw input { font: inherit; font-size: 13px; padding: 5px 8px; flex: 1 1 140px; min-width: 0; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); }
 ul.news li.read a { color: var(--muted); font-weight: normal; }

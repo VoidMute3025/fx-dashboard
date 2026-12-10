@@ -1,9 +1,9 @@
 // 為替ダッシュボードの入口：画面の部品を組み立て、イベントを登録して、データを読み込む
-import { API, CURRENCIES, PERIODS, NEWS_PRESETS, NEWS_INTERVAL, RATES_INTERVAL } from './config.js';
+import { API, PERIODS, NEWS_PRESETS, NEWS_INTERVAL, RATES_INTERVAL } from './config.js';
 import { $, store, getJSON, download } from './util.js';
 import { state, apiNames } from './state.js';
 import { newRatesMayExist } from './schedule.js';
-import { chart, syncUI, loadChart, buildCsv, resetZoom, toggleTable } from './chart.js';
+import { chart, syncUI, loadChart, buildCsv, resetZoom, toggleTable, initComparePicks, buildComparePicks } from './chart.js';
 import { loadRates, initConverter, fillConvSelects, setConverterFromUrl } from './rates.js';
 import { fillWatchSelects, renderWatch, addWatch, buildPairSelect } from './watch.js';
 import { addAlert, prefillAlertTarget, syncAlertForm, renderAlerts, renderHistory, clearHistory, syncPermButton,
@@ -131,7 +131,7 @@ $('watch-add').onclick = addWatch;
 getJSON(`${API}/currencies`).then(n => {
   Object.assign(apiNames, n);
   // レート取得が先に終わっていたら、名前付きで作り直す
-  if (state.rates) { fillWatchSelects(true); renderWatch(); buildPairSelect(); fillConvSelects(); }
+  if (state.rates) { fillWatchSelects(true); renderWatch(); buildPairSelect(); fillConvSelects(); buildComparePicks(); }
 }).catch(() => {});
 
 /* ---------- チャート ---------- */
@@ -145,15 +145,7 @@ $('rsi').onchange = e => { state.rsi = e.target.checked; store.set('rsi', state.
 $('zoom-reset').onclick = resetZoom;
 $('table-toggle').onclick = toggleTable;
 $('csv').onclick = () => { const c = buildCsv(); if (c) download(c.text, c.name, 'text/csv'); };
-$('compare-picks').innerHTML = CURRENCIES.map(c =>
-  `<label class="toggle"><input type="checkbox" value="${c.code}"><span class="sw" data-color="${c.color}"></span>${c.code}</label>`).join('');
-// CSP で style 属性は使えないので、色は JS で付ける
-document.querySelectorAll('#compare-picks .sw').forEach(s => { s.style.background = s.dataset.color; });
-document.querySelectorAll('#compare-picks input').forEach(i => i.onchange = () => {
-  state.compare = [...document.querySelectorAll('#compare-picks input:checked')].map(x => x.value);
-  store.set('compare', state.compare);
-  loadChart();
-});
+initComparePicks(); // 比較する通貨（その他の通貨はレート取得後に足す）
 
 /* ---------- 換算・自動更新・手動更新 ---------- */
 initConverter();

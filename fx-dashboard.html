@@ -164,7 +164,14 @@
       <label class="toggle" id="bb-wrap"><input type="checkbox" id="bb"> ボリンジャーバンド（20日・±2σ）</label>
       <label class="toggle" id="rsi-wrap"><input type="checkbox" id="rsi"> RSI（14日）</label>
     </div>
-    <div class="compare-picks" id="compare-picks" hidden></div>
+    <div id="compare-picks" hidden>
+      <div class="compare-picks" id="compare-main"></div>
+      <details class="compare-more" id="compare-more-wrap" hidden>
+        <summary>その他の通貨</summary>
+        <div class="compare-picks" id="compare-more"></div>
+      </details>
+      <div class="compare-note" id="compare-note" role="status"></div>
+    </div>
     <div class="chart-tools">
       <span><span class="lg">Ctrl＋ホイールで拡大・ドラッグで移動</span><span class="sm">2本指で拡大・ドラッグで移動</span></span>
       <span class="spacer"></span>

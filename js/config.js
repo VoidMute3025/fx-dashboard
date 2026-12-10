@@ -12,7 +12,9 @@ export const CURRENCIES = [
 ];
 export const CONV_CODES = [{ code: 'JPY', name: '日本円' }, ...CURRENCIES];
 export const CONV_DEFAULT = { amount: 10000, from: 'JPY', to: 'USD' }; // 換算の既定値（URL ではこの値のとき省く）
-export const PERIODS = [ ['1M', 30], ['3M', 91], ['6M', 182], ['1Y', 365], ['5Y', 1826] ];
+// 比較チャートで同時に選べる通貨の数（線の色は CURRENCIES の 8 色を使い回す）
+export const COMPARE_MAX = CURRENCIES.length;
+export const PERIODS =[ ['1M', 30], ['3M', 91], ['6M', 182], ['1Y', 365], ['5Y', 1826] ];
 export const MA_SPANS = [25, 75];
 export const MA_WARMUP_DAYS = 120; // 75営業日ぶんを確保するための余分な暦日
 export const CHART_CACHE_MAX = 20;
@@ -52,6 +54,29 @@ export const CUR_WORDS = {
   CHF: /スイス|SNB|CHF/i,
   CNY: /人民元|中国|元安|元高|人民銀|CNY/i,
   KRW: /ウォン|韓国|KRW/i,
+  // その他の通貨（ECB 参照レートのある通貨。画面では「その他」にまとめる）。
+  // 3 文字のコードは英文の単語（try など）に当たらないよう、大文字・単語の区切りだけで探す
+  BRL: /ブラジル|\bBRL\b/,
+  CZK: /チェコ|コルナ|\bCZK\b/,
+  DKK: /デンマーク|\bDKK\b/,
+  HKD: /香港|\bHKD\b/,
+  HUF: /ハンガリー|フォリント|\bHUF\b/,
+  IDR: /インドネシア|ルピア|\bIDR\b/,
+  ILS: /イスラエル|シェケル|\bILS\b/,
+  INR: /インド(?!ネシア)|ルピー|\bINR\b/,
+  ISK: /アイスランド|\bISK\b/,
+  MXN: /メキシコ|\bMXN\b/,
+  MYR: /マレーシア|リンギ|\bMYR\b/,
+  NOK: /ノルウェー|\bNOK\b/,
+  NZD: /NZドル|ニュージーランド|RBNZ|\bNZD\b/,
+  PHP: /フィリピン|\bPHP\b/,
+  PLN: /ポーランド|ズロチ|\bPLN\b/,
+  RON: /ルーマニア|\bRON\b/,
+  SEK: /スウェーデン|リクスバンク|\bSEK\b/,
+  SGD: /シンガポール|\bSGD\b/,
+  THB: /バーツ|タイ(?:国|中銀|経済|政府|銀行)|\bTHB\b/,
+  TRY: /トルコ|\bTRY\b/,
+  ZAR: /南ア(?!ジア|メリカ)|\bZAR\b/,
 };
 
 /* ---------- アラート ---------- */

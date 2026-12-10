@@ -156,6 +156,19 @@ try {
   await page2.locator('#stats b').first().waitFor();
   check('チャートの統計が表示される', (await page2.locator('#stats').textContent()).includes('期間'));
   await page2.close();
+
+  /* ---------- 5. 比較チャート（その他の通貨・上限）とニュースの通貨 ---------- */
+  const page3 = await open('#mode=compare&c=USD');
+  await page3.locator('#compare-more input[value="NZD"]').waitFor({ state: 'attached' });
+  await page3.click('#compare-more-wrap summary');
+  await page3.check('#compare-more input[value="NZD"]');
+  await page3.locator('#stats', { hasText: 'NZD:' }).waitFor();
+  check('比較チャートにその他の通貨（NZD）を足せる', true);
+  check('# に比較する通貨が入る', (await page3.evaluate(() => location.hash)).includes('c=USD,NZD'));
+  for (const c of ['EUR', 'GBP', 'AUD', 'CAD', 'CHF', 'CNY']) await page3.check(`#compare-main input[value="${c}"]`);
+  check('8 通貨を選ぶと残りは選べない', await page3.locator('#compare-main input[value="KRW"]').isDisabled());
+  check('ニュースの通貨に「その他」（NZD）がある', await page3.locator('#news-cur-more .chip[data-cur="NZD"]').count() === 1);
+  await page3.close();
 } catch (e) {
   check('実行', false, e.message);
 }

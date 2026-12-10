@@ -1,15 +1,21 @@
 // 為替ニュース（取得・表示・キーワード・既読）
-import { CUR_WORDS, NEWS_PRESETS, MAX_SAVED_KW, MAX_READ, NEWS_TIMEOUT, NEWS_HEDGE } from './config.js';
+import { CURRENCIES, CUR_WORDS, NEWS_PRESETS, MAX_SAVED_KW, MAX_READ, NEWS_TIMEOUT, NEWS_HEDGE } from './config.js';
 import { $, store, hhmm, esc, safeUrl, relTime, getJSON } from './util.js';
 import { newsSources, parseFeed, newsSourceNote } from './news-utils.js';
-import { state } from './state.js';
+import { state, curName } from './state.js';
 import { writeHash } from './hash.js';
 
 let newsItems = [];
 
+// 通貨で絞り込むチップ：すべて・主要通貨を並べ、その他の通貨は「その他」の中にまとめる
+const MAJOR_CODES = CURRENCIES.map(c => c.code);
 export function renderNewsCurChips() {
-  $('news-cur').innerHTML = ['all', ...Object.keys(CUR_WORDS)].map(c =>
-    `<button class="chip${state.newsCur === c ? ' active' : ''}" data-cur="${c}" aria-pressed="${state.newsCur === c}">${c === 'all' ? 'すべて' : c}</button>`).join('');
+  const chip = c => `<button class="chip${state.newsCur === c ? ' active' : ''}" data-cur="${c}" aria-pressed="${state.newsCur === c}"`
+    + `${c === 'all' ? '' : ` title="${esc(curName(c))}"`}>${c === 'all' ? 'すべて' : c}</button>`;
+  const others = Object.keys(CUR_WORDS).filter(c => !MAJOR_CODES.includes(c));
+  const open = others.includes(state.newsCur) || $('news-cur-more')?.open; // 選択中か、開いていたら開いたまま
+  $('news-cur').innerHTML = ['all', ...MAJOR_CODES.filter(c => c in CUR_WORDS)].map(chip).join('')
+    + `<details class="news-cur-more" id="news-cur-more"${open ? ' open' : ''}><summary class="chip">その他</summary><div class="chips">${others.map(chip).join('')}</div></details>`;
   $('news-cur').querySelectorAll('.chip').forEach(b => b.onclick = () => {
     state.newsCur = b.dataset.cur; store.set('newsCur', state.newsCur);
     renderNewsCurChips(); renderNews(newsItems);

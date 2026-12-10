@@ -4,7 +4,7 @@ import { writeHash } from './hash.js';
 import { $, store, fmt, hhmm, esc, digitsFor, parseAmount, currencyDigits } from './util.js';
 import { pairOf, pairLabel } from './pairs.js';
 import { state, cross, curName } from './state.js';
-import { syncUI, loadChart, chartCache } from './chart.js';
+import { syncUI, loadChart, chartCache, buildComparePicks } from './chart.js';
 import { fillWatchSelects, renderWatch } from './watch.js';
 import { checkAlerts, renderAlerts, prefillAlertTarget, markCards } from './alerts.js';
 
@@ -44,6 +44,7 @@ export async function loadRates() {
     const last = state.rates.date;
     $('asof').textContent = `レート基準日: ${last}（ECB 参照レート）`;
     renderRateGrid();
+    buildComparePicks();
     fillWatchSelects();
     renderWatch();
     // 換算用：1通貨あたりの円（ウォッチリストと同じく、取得できた全通貨）
