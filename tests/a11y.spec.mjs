@@ -88,6 +88,30 @@ for (const scheme of ['light', 'dark']) {
   });
 }
 
+/* ---------- リフロー（WCAG 1.4.10） ---------- */
+// 幅 320px（1280px の画面を 400% に拡大したときと同じ）でも横スクロールが出ない
+test('幅 320px で横スクロールが出ない', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await open(page, '#rsi=1', { setup: withAlerts });
+  await expect(page.locator('#alert-banner')).toBeVisible();
+  await expect(page.locator('#stats')).toContainText('RSI');
+  await page.evaluate(() => { document.getElementById('update-banner').hidden = false; });
+  await page.click('#table-toggle');
+  await page.click('.conv-pick summary');
+  const overflow = await page.evaluate(() => {
+    const W = document.documentElement.clientWidth;
+    // 横にスクロールする領域（数値の表など）の中は除く
+    const inScroller = el => { for (let p = el.parentElement; p; p = p.parentElement) if (/auto|scroll|hidden|clip/.test(getComputedStyle(p).overflowX)) return true; return false; };
+    return {
+      scrollWidth: document.documentElement.scrollWidth, W,
+      over: [...document.body.querySelectorAll('*')].filter(el => el.getBoundingClientRect().right > W + 0.5 && !inScroller(el))
+        .map(el => `${el.tagName.toLowerCase()}${el.id ? '#' + el.id : ''}${el.classList.length ? '.' + [...el.classList].join('.') : ''}`).slice(0, 10),
+    };
+  });
+  expect(overflow.over, '画面の右端からはみ出す要素がない').toEqual([]);
+  expect(overflow.scrollWidth, 'ページの幅が画面の幅を超えない').toBeLessThanOrEqual(overflow.W);
+});
+
 /* ---------- キーボード操作 ---------- */
 // 保存済みのアラート：1 は開いたとき発動する（USD/JPY ≥ 100）、2 は待機中のまま（EUR/JPY ≥ 300）
 const withAlerts = p => p.addInitScript(() => {
