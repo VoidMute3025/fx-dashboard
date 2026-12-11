@@ -29,8 +29,18 @@
     return best;
   }
 
-  // 件数を max に抑えるために消すもの（keys は古い順＝追加順）
-  const keysToTrim = (keys, max) => keys.slice(0, Math.max(0, keys.length - max));
+  // 件数をグループごとの上限に抑えるために消すもの（keys は古い順＝追加順）。
+  // groupOf(key) でグループ（取得元など）を決め、limits[グループ] を超えた分を古いものから返す。
+  // グループに分けるのは、ニュースを多く見てもレートのキャッシュが押し出されないようにするため。上限のないグループは消さない
+  function keysToTrim(keys, limits, groupOf) {
+    const groups = new Map();
+    for (const k of keys) {
+      const g = groupOf(k);
+      if (!groups.has(g)) groups.set(g, []);
+      groups.get(g).push(k);
+    }
+    return [...groups].flatMap(([g, ks]) => Object.hasOwn(limits, g) ? ks.slice(0, Math.max(0, ks.length - limits[g])) : []);
+  }
 
   // 通信（network: Promise）を待ちつつ、ms たっても終わらなければ fallback()（キャッシュを探す。なければ null）を返す。
   // fallback で見つからなければ通信を待ち続ける。通信が失敗したときも fallback を試し、なければ通信の例外を返す

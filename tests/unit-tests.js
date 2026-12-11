@@ -464,10 +464,20 @@ describe('sw-core（SW のキャッシュ判定）', () => {
   });
   test('pickClosestRange は期間指定でない URL に null を返す', () =>
     eq(pickClosestRange(`${API}/latest?base=JPY`, [`${API}/latest?base=JPY`]), null));
-  test('keysToTrim は古い順に超過分だけ返す', () => {
-    eq(keysToTrim([1, 2, 3, 4, 5], 3), [1, 2]);
-    eq(keysToTrim([1, 2], 3), []);
+  // キーは「グループ:番号」。groupOf は先頭の文字（r = レート、n = ニュース）
+  const groupOf = k => k.split(':')[0];
+  test('keysToTrim はグループごとに、古い順に超過分だけ返す', () => {
+    eq(keysToTrim(['r:1', 'n:1', 'r:2', 'n:2', 'r:3', 'n:3'], { r: 2, n: 1 }, groupOf), ['r:1', 'n:1', 'n:2']);
+    eq(keysToTrim(['r:1', 'r:2'], { r: 3 }, groupOf), []);
   });
+  test('keysToTrim は、一方のグループが多くても、もう一方は消さない', () => {
+    const news = Array.from({ length: 50 }, (_, i) => `n:${i}`);
+    const trimmed = keysToTrim(['r:1', ...news, 'r:2'], { r: 40, n: 30 }, groupOf);
+    eq(trimmed.length, 20);
+    ok(!trimmed.some(k => k.startsWith('r:')), 'レートは消さない');
+  });
+  test('keysToTrim は、上限のないグループを消さない', () =>
+    eq(keysToTrim(['x:1', 'x:2', 'r:1', 'r:2'], { r: 1 }, groupOf), ['r:1']));
 });
 
 describe('sw-core（通信が遅いときのキャッシュ）', () => {

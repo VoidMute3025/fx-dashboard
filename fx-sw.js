@@ -4,7 +4,7 @@
 //   1 ファイルずつ裏で入れ替えると新旧のモジュールが混ざって動かなくなるため。
 //   → 画面のファイルを変えたら、必ず VERSION を上げる（上げないと利用者に届かない）
 // ・レートとニュースの API: ネット優先。つながらなければ前回取得したデータを返す
-const VERSION = 'v29';
+const VERSION = 'v30';
 // アラートの判定・レートの取得・保存先（画面と共有）。globalThis.fxAlertCore に入る
 // キャッシュの判定（テストと共有）。globalThis.fxSwCore に入る
 importScripts('./js/alert-core.js', './js/sw-core.js');
@@ -136,7 +136,11 @@ function recordBackgroundHits(rates) {
   });
 }
 
-const MAX_DATA_ENTRIES = 40;
+// データのキャッシュの件数の上限（取得元のホストごと）。ニュースを多く見ても、レートやチャートの分が押し出されないように分ける
+const DATA_LIMITS = {
+  'api.frankfurter.dev': 40, // レート・チャート
+  'api.rss2json.com': 30,    // ニュース（検索語ごと）
+};
 // この時間で応答がなければ、前回のデータがある場合はそれを返す（電波が弱く応答が来ないとき向け）。
 // 画面側のタイムアウト（ニュース 8 秒・レート 15 秒）より短くして、画面が諦める前に返せるようにする
 const DATA_TIMEOUT = 5000;
@@ -161,9 +165,10 @@ async function closestRange(cache, req) {
   return best ? cache.match(best) : null;
 }
 
-// 古いものから消して件数を抑える（keys() は追加順）
+// 取得元ごとに、古いものから消して件数を抑える（keys() は追加順）
 async function trimCache(cache) {
-  for (const k of fxSwCore.keysToTrim(await cache.keys(), MAX_DATA_ENTRIES)) await cache.delete(k);
+  const keys = await cache.keys();
+  for (const k of fxSwCore.keysToTrim(keys, DATA_LIMITS, r => new URL(r.url).hostname)) await cache.delete(k);
 }
 
 // ?fbclid=… などが付いても同じファイルとして扱う
