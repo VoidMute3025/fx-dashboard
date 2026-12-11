@@ -1,6 +1,6 @@
 # 為替ダッシュボード（fx-dashboard）
 
-[![テスト](https://github.com/yendo3670/fx-dashboard/actions/workflows/test.yml/badge.svg)](https://github.com/yendo3670/fx-dashboard/actions/workflows/test.yml)
+[![テスト](https://github.com/VoidMute3025/fx-dashboard/actions/workflows/test.yml/badge.svg)](https://github.com/VoidMute3025/fx-dashboard/actions/workflows/test.yml)
 
 主要通貨の対円レート、チャート、為替ニュースを 1 画面で見る PWA。ビルド不要の静的ファイルだけで動く。
 
