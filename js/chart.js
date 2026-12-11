@@ -1,6 +1,6 @@
 // チャート（単体・比較）と、チャート周りの操作欄
 import { API, CURRENCIES, PERIODS, MA_SPANS, MA_WARMUP_DAYS, CHART_CACHE_MAX, COMPARE_MAX } from './config.js';
-import { $, store, cssVar, ymd, daysAgo, fmt, esc, digitsFor, getJSON } from './util.js';
+import { $, store, cssVar, ymd, daysAgo, fmt, esc, digitsFor, getJSON, keepFocus } from './util.js';
 import { pairOf, pairLabel, unitLabel } from './pairs.js';
 import { sma, bollinger, rsi } from './indicators.js';
 import { state, curName } from './state.js';
@@ -292,8 +292,8 @@ export function buildComparePicks() {
   const majors = CURRENCIES.map(c => c.code);
   const others = state.rates ? Object.keys(state.rates.last).filter(c => c !== 'JPY' && !majors.includes(c)).sort() : [];
   const box = c => `<label class="toggle" title="${esc(curName(c))}"><input type="checkbox" value="${esc(c)}"><span class="sw"></span>${esc(c)}</label>`;
-  $('compare-main').innerHTML = majors.map(box).join('');
-  $('compare-more').innerHTML = others.map(box).join('');
+  keepFocus($('compare-main'), () => { $('compare-main').innerHTML = majors.map(box).join(''); });
+  keepFocus($('compare-more'), () => { $('compare-more').innerHTML = others.map(box).join(''); });
   $('compare-more-wrap').hidden = !others.length;
   // 選択中のその他の通貨があれば開いておく
   if (state.compare.some(c => others.includes(c))) $('compare-more-wrap').open = true;

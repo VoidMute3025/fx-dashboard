@@ -1,6 +1,6 @@
 // レートアラート（登録・判定・通知・発動履歴）
 import { MAX_HISTORY } from './config.js';
-import { $, store, fmt, esc, digitsFor, parseAmount } from './util.js';
+import { $, store, fmt, esc, digitsFor, parseAmount, keepFocus } from './util.js';
 import { pairOf, pairLabel } from './pairs.js';
 import { state, cross } from './state.js';
 import { OP_LABEL, DIR_LABEL, DIR_TEXT, isPct, isMet, evaluateAlerts, applyHits, DEFAULT_NOTIFY, notificationsFor, nextAlertId } from './alert-rules.js';
@@ -137,7 +137,7 @@ const opButtons = (a, p) => `
 export function renderAlerts() {
   const box = $('alert-list');
   if (!state.alerts.length) { box.innerHTML = '<div class="msg">アラートはまだありません。</div>'; markCards(); return; }
-  box.innerHTML = `<table class="alert-list">
+  keepFocus(box, () => { box.innerHTML = `<table class="alert-list">
     <thead><tr><th>ペア</th><th>条件</th><th>現在値</th><th>目標まで／前日比</th><th>状態</th><th></th></tr></thead>
     <tbody>${state.alerts.map(a => {
       const p = pairOf(a.pair), v = cross(p, 'last');
@@ -170,7 +170,7 @@ export function renderAlerts() {
           ${opButtons(a, p)}
         </td>
       </tr>`;
-    }).join('')}</tbody></table>`;
+    }).join('')}</tbody></table>`; });
   box.querySelectorAll('button[data-act]').forEach(b => b.onclick = () => {
     const a = state.alerts.find(x => x.id === +b.dataset.id);
     if (!a) return;

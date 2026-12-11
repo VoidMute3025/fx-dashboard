@@ -1,6 +1,6 @@
 // ウォッチリストと、チャート・アラートの通貨ペア選択欄
 import { CURRENCIES } from './config.js';
-import { $, store, esc } from './util.js';
+import { $, store, esc, keepFocus } from './util.js';
 import { pairOf, pairLabel } from './pairs.js';
 import { state, curName } from './state.js';
 import { syncUI } from './chart.js';
@@ -20,7 +20,7 @@ export function renderWatch() {
   if (!state.rates) return;
   if (!state.watch.length) { grid.innerHTML = '<div class="msg">通貨ペアを追加してください。</div>'; return; }
   const n = state.watch.length;
-  grid.innerHTML = state.watch.map((key, i) => {
+  keepFocus(grid, () => { grid.innerHTML = state.watch.map((key, i) => {
     const p = pairOf(key);
     return `<div class="rate watch" data-key="${esc(key)}">
       <button class="watch-main" title="${esc(curName(p.base))} / ${esc(curName(p.quote))}">${rateCardBody(p, `${pairLabel(p)}・${curName(p.base)}/${curName(p.quote)}`)}</button>
@@ -31,7 +31,7 @@ export function renderWatch() {
         <button data-act="del" aria-label="${esc(key)} を削除">×</button>
       </div>
     </div>`;
-  }).join('');
+  }).join(''); });
   grid.querySelectorAll('.rate.watch').forEach(card => {
     const key = card.dataset.key;
     card.querySelector('.watch-main').onclick = () => selectPair(key);

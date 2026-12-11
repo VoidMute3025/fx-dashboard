@@ -1,7 +1,7 @@
 // 主要通貨（対円）のレート一覧と、通貨換算
 import { API, CURRENCIES, CONV_CODES, CONV_DEFAULT } from './config.js';
 import { writeHash } from './hash.js';
-import { $, store, fmt, hhmm, esc, digitsFor, parseAmount, currencyDigits, relTime } from './util.js';
+import { $, store, fmt, hhmm, esc, digitsFor, parseAmount, currencyDigits, relTime, keepFocus } from './util.js';
 import { isRatesSnapshot } from './validate.js';
 import { pairOf, pairLabel } from './pairs.js';
 import { state, cross, curName } from './state.js';
@@ -31,10 +31,12 @@ export function selectPair(key) {
 
 function renderRateGrid() {
   const grid = $('rate-grid');
-  grid.innerHTML = CURRENCIES.map(c => {
-    const p = pairOf(`${c.code}/JPY`);
-    return `<button class="rate" data-key="${p.key}">${rateCardBody(p, `${pairLabel(p)}・${c.name}`)}</button>`;
-  }).join('');
+  keepFocus(grid, () => {
+    grid.innerHTML = CURRENCIES.map(c => {
+      const p = pairOf(`${c.code}/JPY`);
+      return `<button class="rate" data-key="${p.key}">${rateCardBody(p, `${pairLabel(p)}・${c.name}`)}</button>`;
+    }).join('');
+  });
   grid.querySelectorAll('.rate').forEach(b => b.onclick = () => selectPair(b.dataset.key));
   markCards();
 }
@@ -191,8 +193,10 @@ function fillConvPick() {
   const codes = Object.keys(state.rates.last);
   const box = c => `<label class="toggle" title="${esc(curName(c))}"><input type="checkbox" value="${esc(c)}"${convList.includes(c) ? ' checked' : ''}>${esc(c)}</label>`;
   const group = (label, list) => list.length ? `<div class="conv-pick-group"><b>${label}</b>${list.map(box).join('')}</div>` : '';
-  $('conv-pick').innerHTML = group('主要通貨', MAJOR.filter(c => codes.includes(c)))
-    + group('その他', codes.filter(c => !MAJOR.includes(c)).sort());
+  keepFocus($('conv-pick'), () => {
+    $('conv-pick').innerHTML = group('主要通貨', MAJOR.filter(c => codes.includes(c)))
+      + group('その他', codes.filter(c => !MAJOR.includes(c)).sort());
+  });
 }
 
 // 金額と通貨を入れて表示する（保存はしない）。レート取得前は主要通貨の選択肢しかないので、

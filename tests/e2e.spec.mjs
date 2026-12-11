@@ -239,6 +239,36 @@ test('新しい取得のあとで古い取得が失敗しても「更新失敗�
   await expect(page.locator('#rates-stamp'), '取得時刻の欄に失敗を出さない').not.toContainText('更新失敗');
 });
 
+// フォーカスのある要素: { key: 親のカードの data-key, act: data-act }
+const focused = page => page.evaluate(() => {
+  const el = document.activeElement;
+  return { key: el?.closest('[data-key]')?.dataset.key ?? null, act: el?.dataset.act ?? null };
+});
+
+test('レートを更新しても、カードのフォーカスは外れない', async ({ page }) => {
+  await open(page);
+  await page.focus('#rate-grid .rate[data-key="USD/JPY"]');
+  const fetched = page.waitForResponse(r => r.url().includes('base=JPY') && !r.url().includes('symbols'));
+  // ボタンを押すとフォーカスが移るので、自動更新と同じく、フォーカスを動かさずに更新する
+  await page.evaluate(() => document.getElementById('reload-rates').click());
+  await fetched;
+  await expect(page.locator('#rates-stamp')).toContainText('最終取得');
+  await expect.poll(() => focused(page), { message: '同じカードにフォーカスが残る' }).toEqual({ key: 'USD/JPY', act: null });
+});
+
+test('ウォッチリストを ▶ で並べ替えても、フォーカスは外れない', async ({ page }) => {
+  await open(page);
+  const keys = () => page.locator('#watch-grid .rate.watch').evaluateAll(cs => cs.map(c => c.dataset.key));
+  expect(await keys()).toEqual(['EUR/USD', 'GBP/USD', 'AUD/USD']);
+  await page.focus('#watch-grid .rate.watch[data-key="EUR/USD"] button[data-act="right"]');
+  await page.keyboard.press('Enter');
+  await expect.poll(keys, { message: 'EUR/USD が後ろへ移る' }).toEqual(['GBP/USD', 'EUR/USD', 'AUD/USD']);
+  expect(await focused(page), '同じペアの ▶ にフォーカスが残る').toEqual({ key: 'EUR/USD', act: 'right' });
+  await page.keyboard.press('Enter'); // 続けて押せる
+  await expect.poll(keys, { message: 'もう一度押すと最後へ移る' }).toEqual(['GBP/USD', 'AUD/USD', 'EUR/USD']);
+  expect(await focused(page), '▶ が押せなくなったら、同じカードの押せるボタンへ移る').toEqual({ key: 'EUR/USD', act: null });
+});
+
 test('取得できないときは前回の保存分を表示', async ({ page, context }) => {
   await open(page); // 取得したレートを fx:rates に保存させる
   await page.close();

@@ -1,6 +1,6 @@
-// 純粋な関数（DOM や通信に依存しないもの）のテスト
+// 純粋な関数（DOM や通信に依存しないもの。keepFocus だけは DOM を使う）のテスト
 import { describe, test, eq, near, ok, throws } from './harness.js';
-import { ymd, daysAgo, esc, digitsFor, safeUrl, parseAmount, relTime, currencyDigits } from '../js/util.js';
+import { ymd, daysAgo, esc, digitsFor, safeUrl, parseAmount, relTime, currencyDigits, keepFocus } from '../js/util.js';
 import { pairOf, pairLabel, crossRate } from '../js/pairs.js';
 import { sma, bollinger, rsi } from '../js/indicators.js';
 import { berlinNow, nextBusinessDay, newRatesMayExist } from '../js/schedule.js';
@@ -45,6 +45,43 @@ describe('util', () => {
     eq(relTime(now - 5 * 60e3, now), '5分前');
     eq(relTime(now - 3 * 3600e3, now), '3時間前');
   });
+});
+
+// keepFocus は DOM を使うので、テスト用の欄をページに置いて確かめる
+describe('keepFocus', () => {
+  const card = (key, first) => `<div data-key="${key}"><button class="main">${key}</button>`
+    + `<button data-act="left"${first ? ' disabled' : ''}>◀</button><button data-act="right">▶</button></div>`;
+  const withBox = fn => {
+    const box = Object.assign(document.createElement('div'), { innerHTML: card('A', true) + card('B') });
+    document.body.append(box);
+    try { fn(box); } finally { box.remove(); }
+  };
+  test('作り直したあと、同じ役割の要素にフォーカスを戻す', () => withBox(box => {
+    box.querySelector('[data-key="B"] [data-act="right"]').focus();
+    keepFocus(box, () => { box.innerHTML = card('A', true) + card('B'); });
+    const el = document.activeElement;
+    eq(el.dataset.act, 'right');
+    eq(el.closest('[data-key]').dataset.key, 'B');
+  }));
+  test('戻す先が無効なら、同じカードの押せる要素へ移す', () => withBox(box => {
+    box.querySelector('[data-key="B"] [data-act="left"]').focus();
+    keepFocus(box, () => { box.innerHTML = card('B', true) + card('A'); }); // B を前へ移した
+    eq(document.activeElement.className, 'main');
+    eq(document.activeElement.closest('[data-key]').dataset.key, 'B');
+  }));
+  test('戻す先がなければ何もしない', () => withBox(box => {
+    box.querySelector('[data-key="B"] .main').focus();
+    keepFocus(box, () => { box.innerHTML = card('A', true); }); // B を削除した
+    ok(!box.contains(document.activeElement), 'フォーカスは欄の外');
+  }));
+  test('欄の外にフォーカスがあれば何もしない', () => withBox(box => {
+    const outside = document.body.appendChild(document.createElement('button'));
+    try {
+      outside.focus();
+      eq(keepFocus(box, () => 'done'), 'done', 'render の戻り値を返す');
+      eq(document.activeElement, outside);
+    } finally { outside.remove(); }
+  }));
 });
 
 describe('pairs', () => {

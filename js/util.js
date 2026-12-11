@@ -52,6 +52,24 @@ export function relTime(ms, now = Date.now()) {
   return new Date(ms).toLocaleDateString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
+// 欄の中身を作り直す間、フォーカスを保つ（自動更新などで innerHTML を書き換えると、フォーカスが外れるため）。
+// 作り直す前にフォーカスがあった要素と「同じ役割」の要素へ戻す。その要素が無効なら、同じカード（data-key）の
+// 押せる要素へ移す。見つからなければ（削除したときなど）何もしない。戻り値は render() の戻り値
+const focusSig = el => [el.tagName, el.id, el.closest('[data-key]')?.dataset.key, el.dataset.act, el.dataset.id,
+  el.dataset.cur, el.type === 'checkbox' ? el.value : ''].join('|');
+export function keepFocus(box, render) {
+  const el = document.activeElement;
+  if (!box || !el || el === box || !box.contains(el)) return render();
+  const sig = focusSig(el);
+  const result = render();
+  if (box.contains(document.activeElement)) return result; // 作り直していない、または中で保たれている
+  const same = [...box.querySelectorAll(el.tagName)].find(x => focusSig(x) === sig);
+  const target = same && !same.disabled ? same
+    : same?.closest('[data-key]')?.querySelector('button:not(:disabled), input:not(:disabled)');
+  target?.focus({ preventScroll: true });
+  return result;
+}
+
 export function download(text, name, type) {
   const url = URL.createObjectURL(new Blob([text], { type }));
   const a = Object.assign(document.createElement('a'), { href: url, download: name });
