@@ -1,0 +1,215 @@
+// 画面の E2E テスト。レートとニュースの API は固定データで置き換え、時計も固定する
+// 使い方: リポジトリ直下で npx playwright test（設定は playwright.config.mjs。静的サーバーは自動で起動）
+// Chart.js などは vendor/ に同梱しているので、外部への通信なしで動く
+// テストごとに新しいブラウザのコンテキスト（localStorage も空）で始まる
+import { test, expect } from '@playwright/test';
+
+const NOW = new Date('2026-12-09T01:00:00Z'); // 水曜 10:00（日本時間）。ECB の当日分はまだ出ていない
+const LAST_DATE = '2026-12-08';
+// 1 単位あたりの円（最新の基準日の値。換算の期待値はここから計算する）
+const YEN = { USD: 150, EUR: 160, GBP: 190, AUD: 100, CAD: 110, CHF: 170, CNY: 21, KRW: 0.11, NZD: 90 }; // NZD は主要通貨以外の例
+const money = v => v.toLocaleString('ja-JP', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/* ---------- 固定データ ---------- */
+// start〜LAST_DATE の平日。古い日ほど少しずらして、チャートや前日比が平らにならないようにする
+function businessDays(start) {
+  const out = [];
+  for (let d = new Date(start + 'T00:00:00Z'); d.toISOString().slice(0, 10) <= LAST_DATE; d.setUTCDate(d.getUTCDate() + 1)) {
+    if (d.getUTCDay() % 6) out.push(d.toISOString().slice(0, 10));
+  }
+  return out;
+}
+const yenOn = (code, i, n) => code === 'JPY' ? 1 : YEN[code] * (1 + 0.002 * ((n - 1 - i) % 7));
+
+function frankfurter(url) {
+  if (url.pathname === '/v1/currencies') {
+    return { JPY: 'Japanese Yen', USD: 'United States Dollar', EUR: 'Euro', GBP: 'British Pound', AUD: 'Australian Dollar',
+      CAD: 'Canadian Dollar', CHF: 'Swiss Franc', CNY: 'Chinese Renminbi Yuan', KRW: 'South Korean Won', NZD: 'New Zealand Dollar' };
+  }
+  const m = url.pathname.match(/^\/v1\/(\d{4}-\d{2}-\d{2})\.\.$/);
+  if (!m) return null;
+  const base = url.searchParams.get('base') || 'EUR';
+  const symbols = (url.searchParams.get('symbols') || Object.keys(YEN).concat('JPY').join(',')).split(',').filter(c => c !== base);
+  const days = businessDays(m[1]);
+  const rates = Object.fromEntries(days.map((d, i) => [d,
+    Object.fromEntries(symbols.map(c => [c, yenOn(base, i, days.length) / yenOn(c, i, days.length)]))]));
+  return { amount: 1, base, start_date: days[0], end_date: days.at(-1), rates };
+}
+
+const NEWS = {
+  status: 'ok',
+  items: [
+    { title: 'ドル円、150円台で推移', link: 'https://example.com/news/1', pubDate: '2026-12-09 00:30:00', description: '外国為替市場でドル円は…' },
+    { title: 'ユーロ円が上昇', link: 'https://example.com/news/2', pubDate: '2026-12-08 23:00:00', description: 'ECB の…' },
+  ],
+};
+const CORS = { 'access-control-allow-origin': '*' };
+
+/* ---------- 準備 ---------- */
+let newsRequests = 0;
+let errors = [];
+
+test.beforeEach(async ({ context }) => {
+  newsRequests = 0;
+  errors = [];
+  await context.route('https://api.frankfurter.dev/**', route => {
+    const body = frankfurter(new URL(route.request().url()));
+    return body ? route.fulfill({ json: body, headers: CORS }) : route.fulfill({ status: 404 });
+  });
+  await context.route('https://api.rss2json.com/**', route => {
+    newsRequests++;
+    return route.fulfill({ json: NEWS, headers: CORS });
+  });
+});
+
+test.afterEach(() => {
+  expect(errors, 'コンソールエラーなし').toEqual([]);
+});
+
+// ページを開いて、レートが表示されるまで待つ
+// setup: 読み込み前にページだけの準備（API の置き換えなど）。netErrorsOk: 通信失敗のコンソール表示を許す
+// fresh: 取得したレートで描き直されるまで待つ（前回の保存分 fx:rates があると、それが先に表示されるため）
+async function open(page, hash = '', { setup, netErrorsOk = false, fresh = true } = {}) {
+  page.on('console', m => {
+    if (m.type() !== 'error') return;
+    if (netErrorsOk && m.text().startsWith('Failed to load resource')) return;
+    errors.push(`console: ${m.text()}`);
+  });
+  page.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
+  await page.clock.install({ time: NOW });
+  if (setup) await setup(page);
+  await page.goto('/fx-dashboard.html' + hash);
+  await expect(page.locator('#rate-grid .rate').first()).toBeVisible();
+  if (fresh) await expect(page.locator('#rates-stamp')).toContainText('最終取得');
+  return page;
+}
+
+/* ---------- テスト ---------- */
+test('表示と換算', async ({ page }) => {
+  await open(page);
+  await expect(page.locator('#rate-grid .rate'), 'レートカードが 8 枚').toHaveCount(8);
+  await expect(page.locator('#asof'), '基準日の表示').toContainText(LAST_DATE);
+  const result = page.locator('#conv-result');
+  await expect(result, '換算（10,000 JPY → USD）').toHaveText(`10,000 JPY = ${money(10000 / YEN.USD)} USD`);
+
+  // 主要通貨以外（ウォッチリストと同じ全通貨が対象）
+  await page.selectOption('#conv-to', 'NZD');
+  const nzd = `10,000 JPY = ${money(10000 / YEN.NZD)} NZD`;
+  await expect(result, '換算（10,000 JPY → NZD）').toHaveText(nzd);
+  const all = page.locator('#conv-all');
+  await expect(all, '換算先の NZD が金額一覧に出る').toContainText('NZD');
+
+  await page.click('#conv-copy');
+  await expect(page.locator('#conv-copied')).toHaveText('コピーしました');
+  expect(await page.evaluate(() => navigator.clipboard.readText()), '換算結果をコピーできる').toBe(nzd);
+  await page.fill('#conv-amount', 'abc');
+  await expect(page.locator('#conv-copy'), '金額が不正ならコピーボタンは押せない').toBeDisabled();
+  await page.fill('#conv-amount', '10,000');
+
+  // 金額一覧に出す通貨を選ぶ（EUR を外す）。換算先の NZD は選んでいなくても出る
+  await page.click('.conv-pick summary');
+  await page.uncheck('#conv-pick input[value="EUR"]');
+  await expect(all, '外した通貨は金額一覧に出ない').not.toContainText('EUR');
+  await expect(all).toContainText('USD');
+  await expect(all).toContainText('NZD');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('fx:convList'))), '一覧に出す通貨を保存する').not.toContain('EUR');
+  await page.click('#conv-pick-reset');
+  await expect(all, '既定に戻すと EUR が戻る').toContainText('EUR');
+
+  const optsOf = sel => page.locator(`${sel} option`).evaluateAll(os => os.map(o => o.value).join());
+  expect(await optsOf('#conv-to'), '換算とウォッチリストの通貨の選択肢が同じ').toBe(await optsOf('#watch-base'));
+  expect(await page.locator('#watch-base optgroup').evaluateAll(gs => gs.map(g => g.label).join()),
+    'ウォッチリストの選択肢も主要通貨／その他に分かれる').toBe('主要通貨,その他');
+  await expect(page.locator('#news a'), 'ニュースの記事が表示される').toHaveCount(NEWS.items.length);
+});
+
+test('アラートの追加と削除', async ({ page }) => {
+  await open(page);
+  await page.selectOption('#alert-type', 'price');
+  await page.selectOption('#alert-pair', 'USD/JPY');
+  await page.selectOption('#alert-op', '>=');
+  await page.fill('#alert-target', '200');
+  await page.click('#alert-add');
+  const rows = page.locator('#alert-list tbody tr');
+  await expect(rows, 'アラートを追加すると行が増える').toHaveCount(1);
+  await page.click('#alert-list button[data-act="del"]');
+  await expect(rows, 'アラートを削除すると行が消える').toHaveCount(0);
+});
+
+test('ニュースの自動更新（たたんでいる間は止まる）', async ({ page }) => {
+  await open(page);
+  await expect(page.locator('#news a').first()).toBeVisible();
+  const toggle = page.locator('section[data-sec="news"] .sec-toggle');
+
+  let before = newsRequests;
+  await page.clock.fastForward('06:00');
+  await expect.poll(() => newsRequests, { message: '開いているニュースは 5 分後に自動更新' }).toBeGreaterThan(before);
+
+  await toggle.click(); // たたむ
+  before = newsRequests;
+  await page.clock.fastForward('06:00');
+  await page.waitForTimeout(500); // 起きないことを確かめるので、一定時間待つ
+  expect(newsRequests, 'たたんだニュースは自動更新しない').toBe(before);
+
+  await toggle.click(); // 開く → 期限切れなのですぐ取る
+  await expect.poll(() => newsRequests, { message: 'ニュースを開くと期限切れ分をすぐ取る' }).toBeGreaterThan(before);
+});
+
+test('URL の # から状態を復元', async ({ page }) => {
+  await open(page, '#pair=EURUSD&p=1Y');
+  await expect(page.locator('#pair'), '# の通貨ペアを復元').toHaveValue('EUR/USD');
+  await expect(page.locator('#periods .btn[data-days="365"]'), '# の期間を復元').toHaveClass(/\bactive\b/);
+
+  // 換算を変えると、打ち終わり（0.5 秒後）に # へ入る
+  await page.selectOption('#conv-to', 'GBP');
+  await page.clock.runFor(600);
+  await expect.poll(() => page.evaluate(() => location.hash), { message: '換算を変えると # に入る' }).toContain('conv=JPYGBP');
+
+  // アドレスバーで # を書き換えたとき（hashchange）
+  await page.evaluate(() => new Promise(r => {
+    addEventListener('hashchange', () => r(), { once: true });
+    location.hash = '#pair=EURUSD&p=1Y&conv=EURNZD&amt=5000';
+  }));
+  await expect(page.locator('#conv-result'), '# の換算を復元（5,000 EUR → NZD）')
+    .toHaveText(`5,000.00 EUR = ${money(5000 * YEN.EUR / YEN.NZD)} NZD`);
+  await expect(page.locator('#stats'), 'チャートの統計が表示される').toContainText('期間');
+});
+
+test('比較チャート（その他の通貨・上限）とニュースの通貨', async ({ page }) => {
+  await open(page, '#mode=compare&c=USD');
+  await page.locator('#compare-more input[value="NZD"]').waitFor({ state: 'attached' });
+  await page.click('#compare-more-wrap summary');
+  await page.check('#compare-more input[value="NZD"]');
+  await expect(page.locator('#stats'), '比較チャートにその他の通貨（NZD）を足せる').toContainText('NZD:');
+  await expect.poll(() => page.evaluate(() => location.hash), { message: '# に比較する通貨が入る' }).toContain('c=USD,NZD');
+  for (const c of ['EUR', 'GBP', 'AUD', 'CAD', 'CHF', 'CNY']) await page.check(`#compare-main input[value="${c}"]`);
+  await expect(page.locator('#compare-main input[value="KRW"]'), '8 通貨を選ぶと残りは選べない').toBeDisabled();
+  await expect(page.locator('#news-cur-more .chip[data-cur="NZD"]'), 'ニュースの通貨に「その他」（NZD）がある').toHaveCount(1);
+});
+
+test('前の営業日にない通貨は前日比を出さない', async ({ page }) => {
+  await open(page, '', { setup: p => p.route('https://api.frankfurter.dev/v1/*..*', route => {
+    const body = frankfurter(new URL(route.request().url()));
+    const dates = Object.keys(body.rates).sort();
+    delete body.rates[dates.at(-2)].CAD; // 前の営業日だけ CAD がない
+    return route.fulfill({ json: body, headers: CORS });
+  }) });
+  await expect(page.locator('#rate-grid .rate[data-key="CAD/JPY"] .chg'), '前日のレートがない通貨は「前日比なし」').toHaveText('前日比なし');
+  await expect(page.locator('#rate-grid'), 'NaN を表示しない').not.toContainText('NaN');
+});
+
+test('取得できないときは前回の保存分を表示', async ({ page, context }) => {
+  await open(page); // 取得したレートを fx:rates に保存させる
+  await page.close();
+
+  const page2 = await context.newPage();
+  await open(page2, '', { netErrorsOk: true, fresh: false,
+    setup: p => p.route('https://api.frankfurter.dev/v1/*..*', route => route.fulfill({ status: 503 })) });
+  await expect(page2.locator('#rate-grid .rate'), '保存分のレートカードが 8 枚').toHaveCount(8);
+  await expect(page2.locator('#asof'), '保存分の基準日を表示').toContainText(LAST_DATE);
+  const stamp = page2.locator('#rates-stamp');
+  await expect(stamp.locator('.err')).toBeVisible();
+  await expect(stamp, '取得時刻の欄に保存分を表示').toContainText('前回の保存分');
+  await expect(stamp, '取得時刻の欄に取得失敗を表示').toContainText('更新失敗');
+  await expect(page2.locator('#conv-result'), '保存分でも換算できる').toContainText('=');
+});

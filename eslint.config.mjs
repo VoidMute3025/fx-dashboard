@@ -3,7 +3,7 @@ import js from '@eslint/js';
 import globals from 'globals';
 
 export default [
-  { ignores: ['vendor/', 'node_modules/'] },
+  { ignores: ['vendor/', 'node_modules/', 'playwright-report/', 'test-results/'] },
   js.configs.recommended,
   {
     rules: {
@@ -32,7 +32,7 @@ export default [
   },
   // Node で動かすテスト（page.evaluate の中はブラウザで動くので、ブラウザの名前も許す）
   {
-    files: ['tests/**/*.mjs', 'eslint.config.mjs'],
+    files: ['tests/**/*.mjs', 'eslint.config.mjs', 'playwright.config.mjs'],
     languageOptions: { sourceType: 'module', globals: { ...globals.node, ...globals.browser } },
   },
 ];

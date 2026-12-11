@@ -1,1 +1,4 @@
 node_modules/
+# Playwright の出力（E2E テストのレポートと失敗時のトレース）
+playwright-report/
+test-results/

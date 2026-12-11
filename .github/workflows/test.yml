@@ -21,9 +21,10 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - name: ESLint・Playwright・Chromium を入れる
+          cache: npm
+      - name: ESLint・Playwright・Chromium を入れる（版は package-lock.json）
         run: |
-          npm install --no-save --no-package-lock eslint@10.16.0 @eslint/js@10.0.1 globals@17.15.0 playwright@1.65.2
+          npm ci
           npx playwright install --with-deps chromium
       - name: Lint（ESLint）
         run: npx eslint .
@@ -34,4 +35,14 @@ jobs:
       - name: テストを実行
         run: node tests/run-headless.mjs http://localhost:8000/tests/index.html
       - name: 画面の E2E テスト
-        run: node tests/e2e.mjs http://localhost:8000/fx-dashboard.html
+        run: npx playwright test # 上で起動したサーバーを使う（playwright.config.mjs）
+      - name: E2E テストのレポートとトレースを保存（失敗したとき）
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+          if-no-files-found: ignore

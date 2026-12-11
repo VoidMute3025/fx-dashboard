@@ -1,8 +1,17 @@
-# GitHub Actions（actions/checkout など）の新しい版を毎週確かめ、あれば pull request を作る。
-# npm で入れるもの（Playwright・ESLint）は package.json がないため対象外。README の「依存の更新」を参照
+# 依存の新しい版を毎週確かめ、あれば pull request を作る。
+# ・GitHub Actions（actions/checkout など）
+# ・npm（package.json の ESLint・Playwright など。テストと Lint の道具だけ）
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      # playwright と @playwright/test は同じ版にそろえる必要があるので、1 つの pull request にまとめる
+      playwright:
+        patterns: ['playwright', '@playwright/test']
