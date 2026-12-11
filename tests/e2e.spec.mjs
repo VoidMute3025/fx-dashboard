@@ -299,7 +299,92 @@ for (const scheme of ['light', 'dark']) {
     await expect(page.locator('#stats')).toContainText('USD:');
     expect(await axeViolations(page), '比較チャート').toEqual([]);
   });
+
+  test(`アクセシビリティ（axe・${scheme === 'light' ? 'ライト' : 'ダーク'}・お知らせ・編集中・スマホ幅・折りたたみ）`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await open(page, '', { setup: withAlerts });
+    await expect(page.locator('#alert-banner'), '発動したアラートのお知らせが出る').toBeVisible();
+    // E2E では SW を止めているので、更新のバナーは hidden を外して出す
+    await page.evaluate(() => { document.getElementById('update-banner').hidden = false; });
+    await page.click('#alert-list button[data-act="edit"][data-id="2"]');
+    await expect(page.locator('#alert-list tr.editing')).toHaveCount(1);
+    await expect(page.locator('#alert-list tr.hit')).toHaveCount(1);
+    expect(await axeViolations(page), 'お知らせ・更新のバナー・発動した行・編集中の行').toEqual([]);
+
+    await page.setViewportSize({ width: 375, height: 812 }); // メディアクエリで表の並びなどが変わる
+    expect(await axeViolations(page), 'スマホ幅').toEqual([]);
+
+    await page.click('#collapse-all');
+    await expect(page.locator('section[data-sec="rates"] .sec-toggle')).toHaveAttribute('aria-expanded', 'false');
+    expect(await axeViolations(page), 'すべて折りたたんだ状態').toEqual([]);
+  });
 }
+
+/* ---------- キーボード操作 ---------- */
+// 保存済みのアラート：1 は開いたとき発動する（USD/JPY ≥ 100）、2 は待機中のまま（EUR/JPY ≥ 300）
+const withAlerts = p => p.addInitScript(() => {
+  const waiting = { op: '>=', status: 'waiting', hitDate: null, hitRate: null };
+  localStorage.setItem('fx:alerts', JSON.stringify([
+    { id: 1, pair: 'USD/JPY', target: 100, ...waiting },
+    { id: 2, pair: 'EUR/JPY', target: 300, ...waiting },
+  ]));
+});
+
+test('Tab でページを一周でき、どの停止点でもフォーカスの印が見える', async ({ page }) => {
+  await open(page, '', { setup: withAlerts });
+  await expect(page.locator('#alert-banner')).toBeVisible();
+  // 表（tabindex="0" の領域）も通るように開く。フォーカスを動かさないように押して、Tab はページの先頭から始める
+  await page.evaluate(() => document.getElementById('table-toggle').click());
+  const stops = [];
+  for (let i = 0; i < 400; i++) {
+    await page.keyboard.press('Tab');
+    const s = await page.evaluate(() => {
+      const el = document.activeElement;
+      if (!el || el === document.body) return null;
+      const seen = (window.__tabSeen ??= new WeakSet());
+      if (seen.has(el)) return { again: true };
+      seen.add(el);
+      const cs = getComputedStyle(el);
+      const r = el.getBoundingClientRect();
+      return {
+        name: el.id ? `#${el.id}` : `${el.tagName.toLowerCase()}${el.dataset.act ? `[${el.dataset.act}]` : ''}「${(el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 20)}」`,
+        visible: el.checkVisibility({ visibilityProperty: true }) && r.width > 0 && r.height > 0,
+        ring: (cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0) || cs.boxShadow !== 'none',
+      };
+    });
+    if (s === null || s.again) break; // ページの外（アドレスバー）へ出たか、一周して戻った
+    stops.push(s);
+  }
+  expect(stops.length, '主な操作部品に止まる').toBeGreaterThan(30);
+  expect(stops.filter(s => !s.visible).map(s => s.name), '見えない要素に止まらない').toEqual([]);
+  expect(stops.filter(s => !s.ring).map(s => s.name), 'フォーカスの印（outline か box-shadow）がある').toEqual([]);
+});
+
+test('キーボードで開閉・編集の取り消し・お知らせを閉じる', async ({ page }) => {
+  await open(page, '', { setup: withAlerts });
+  // セクションの開閉（Enter）
+  const toggle = page.locator('section[data-sec="converter"] .sec-toggle');
+  await toggle.focus();
+  await page.keyboard.press('Enter');
+  await expect(toggle, 'Enter でたたむ').toHaveAttribute('aria-expanded', 'false');
+  await expect(page.locator('#conv-amount')).toBeHidden();
+  await page.keyboard.press('Enter');
+  await expect(toggle, 'もう一度 Enter で開く').toHaveAttribute('aria-expanded', 'true');
+
+  // 編集を始めると目標レートの欄へ移り、Escape で取り消せる
+  await page.focus('#alert-list button[data-act="edit"][data-id="2"]');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#alert-target'), '編集を始めると入力欄へ移る').toBeFocused();
+  await expect(page.locator('#alert-list tr.editing')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#alert-list tr.editing'), 'Escape で編集をやめる').toHaveCount(0);
+  await expect(page.locator('#alert-add')).toHaveText('追加');
+
+  // お知らせを閉じる（Enter）
+  await page.focus('#alert-banner-close');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#alert-banner'), 'Enter でお知らせを閉じる').toBeHidden();
+});
 
 test('取得できないときは前回の保存分を表示', async ({ page, context }) => {
   await open(page); // 取得したレートを fx:rates に保存させる

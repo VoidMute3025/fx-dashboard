@@ -1,7 +1,7 @@
 :root {
   color-scheme: light;
   --bg: #f5f6f8; --card: #fff; --text: #1d2330; --muted: #5f6672;
-  --line: #e5e7eb; --accent: #2563eb; --up: #15803d; --down: #dc2626; --warn: #b45309;
+  --line: #e5e7eb; --accent: #2563eb; --up: #15803d; --down: #dc2626; --warn: #92400e;
   --on-accent: #fff; /* accent の背景に載せる文字 */
   --ma1: #f59e0b; --ma2: #a855f7; --bb: #0891b2; --rsi: #db2777;
 }
