@@ -11,6 +11,8 @@ export const store = {
   set(k, v) { try { localStorage.setItem('fx:' + k, JSON.stringify(v)); } catch {} },
 };
 
+// 戻り値は any（input・select・details など要素ごとに型が違うため。呼び出し側で HTMLElement の型に頼らない）
+/** @type {(id: string) => any} */
 export const $ = id => document.getElementById(id);
 export const cssVar = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 

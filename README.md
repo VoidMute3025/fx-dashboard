@@ -52,10 +52,12 @@ js/                        JavaScript（ES モジュール）
   chart.js / rates.js / watch.js / alerts.js / news.js / hash.js / settings.js / pwa.js
                            各セクションの処理
 tests/                     テスト（ブラウザで実行）
-package.json               テストと Lint の道具（ESLint・Playwright）の版。画面はビルド不要で、npm の依存はない
+package.json               テスト・Lint・型チェックの道具（ESLint・TypeScript・Playwright）の版。画面はビルド不要で、npm の依存はない
 package-lock.json          上の版の固定（npm ci で入れる）
 playwright.config.mjs      E2E テストの設定
 eslint.config.mjs          ESLint の設定
+tsconfig.json              型チェックの設定（tsc は出力しない。検査だけ）
+types/globals.d.ts         型チェック用の宣言（Chart など、<script> で読み込むもの）
 .github/workflows/test.yml テストの自動実行（GitHub Actions）
 .github/dependabot.yml     GitHub Actions の版の更新確認（Dependabot）
 ```
@@ -109,10 +111,11 @@ push と pull request のたびに GitHub Actions（`.github/workflows/test.yml`
 
 1. `tests/check-sw.py`：push なら直前の commit、pull request なら基準のブランチと比べて、画面のファイルが変わったのに `VERSION` が同じなら失敗する。`js/` のファイルが `SHELL` から漏れていても失敗する。
 2. Lint：`npx eslint .`（設定は `eslint.config.mjs`。未定義の変数・使っていない変数・import 漏れなど）。
+   型チェック：`npx tsc -p .`（設定は `tsconfig.json`。`js/` の ES モジュールを JSDoc の型注釈で検査する。出力はしないので、画面はビルド不要のまま。今は `strict` を外しており、SW と共有する `alert-core.js`・`sw-core.js`、`theme-boot.js`、`fx-sw.js` は対象外）。DOM の要素の型は `/** @type {HTMLInputElement} */ (式)` の形で付ける。`$()` は any を返す。
 3. 単体テスト：Ubuntu 上で `python3 -m http.server` を起動し、Playwright のヘッドレス Chromium で `tests/index.html` を開いて、`tests/run-headless.mjs` が結果を判定する（失敗したテストかコンソールエラーがあれば失敗）。
 4. E2E テスト：`npx playwright test`（`tests/e2e.spec.mjs`）が `fx-dashboard.html` を開いて操作する。失敗したときは、レポートとトレースを Actions の成果物（`playwright-report`、7 日間）に保存する。
 
-ESLint・Playwright などの版は `package.json` と `package-lock.json` で固定し、CI は `npm ci` で入れる。
+ESLint・TypeScript・Playwright などの版は `package.json` と `package-lock.json` で固定し、CI は `npm ci` で入れる。
 
 手元で同じことをするなら、Python 3 と Node.js を入れたうえで、このフォルダで次を実行する：
 
@@ -121,7 +124,7 @@ npm ci
 npx playwright install chromium
 ```
 
-あとは `tests/run-local.ps1` が、ポート 8000 で静的サーバーを立て、1〜4 を順に実行する（SW の検査は直前の commit と比べる。ポートは `-Port` で変えられる。入っている版が `package-lock.json` と違えば止まる）：
+あとは `tests/run-local.ps1` が、ポート 8000 で静的サーバーを立て、1〜4（型チェックを含む）を順に実行する（SW の検査は直前の commit と比べる。ポートは `-Port` で変えられる。入っている版が `package-lock.json` と違えば止まる）：
 
 ```
 powershell -ExecutionPolicy Bypass -File tests/run-local.ps1
@@ -146,7 +149,7 @@ Service Worker は画面のファイルを **版（`fx-sw.js` の `VERSION`）�
 
 ## 依存の更新
 
-- GitHub Actions（`actions/checkout` など）と npm（`package.json` の ESLint・`@eslint/js`・`globals`・Playwright）は、Dependabot（`.github/dependabot.yml`）が毎週確かめ、新しい版があれば pull request を作る。CI が通ればマージする。
+- GitHub Actions（`actions/checkout` など）と npm（`package.json` の ESLint・`@eslint/js`・`globals`・TypeScript・Playwright）は、Dependabot（`.github/dependabot.yml`）が毎週確かめ、新しい版があれば pull request を作る。CI が通ればマージする。
 - `playwright` と `@playwright/test` は同じ版にそろえる（Dependabot は 1 つの pull request にまとめる）。手で上げるときは `npm install -D -E playwright@<版> @playwright/test@<版>` で、`package-lock.json` も一緒にコミットする。
 - `vendor/` のライブラリは「公開（更新）するとき」の 3 の手順で差し替える。
 

@@ -258,7 +258,7 @@ export function clearHistory() {
 
 // カードに 🔔（監視中）/ 強調（達成・本日発動）を付ける
 export function markCards() {
-  document.querySelectorAll('.rate[data-key]').forEach(card => {
+  /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('.rate[data-key]')).forEach(card => {
     const mine = state.alerts.filter(a => a.pair === card.dataset.key);
     card.classList.toggle('alert-hit', mine.some(a => a.status === 'hit' || firedToday(a)));
     const label = card.querySelector('.pair');

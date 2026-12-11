@@ -10,9 +10,9 @@ export let chart = null;
 
 /* ---------- UI 状態の反映 ---------- */
 export function syncUI() {
-  document.querySelectorAll('.rate').forEach(b => b.classList.toggle('active', state.mode === 'single' && b.dataset.key === state.pair));
-  document.querySelectorAll('#periods .btn').forEach(b => b.classList.toggle('active', +b.dataset.days === state.days));
-  document.querySelectorAll('#modes .btn').forEach(b => b.classList.toggle('active', b.dataset.mode === state.mode));
+  /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('.rate')).forEach(b => b.classList.toggle('active', state.mode === 'single' && b.dataset.key === state.pair));
+  /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('#periods .btn')).forEach(b => b.classList.toggle('active', +b.dataset.days === state.days));
+  /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('#modes .btn')).forEach(b => b.classList.toggle('active', b.dataset.mode === state.mode));
   const single = state.mode === 'single';
   $('pair').hidden = !single;
   $('ma-wrap').hidden = $('bb-wrap').hidden = $('rsi-wrap').hidden = !single;
@@ -205,6 +205,8 @@ async function loadSingle(req) {
   const label = pairLabel(p);
   const suffix = p.quote === 'JPY' ? '円' : p.quote;
 
+  // 線ごとに持つ項目が違う（Chart.js のデータセット）
+  /** @type {any[]} */
   const datasets = [{
     label, data: vals, borderColor: accent, borderWidth: 2, pointRadius: 0, pointHoverRadius: 4, tension: 0.15,
     fill: true, backgroundColor: ctx => {
@@ -304,12 +306,12 @@ export function buildComparePicks() {
 export function syncComparePicks() {
   const colors = compareColors(state.compare);
   const full = state.compare.length >= COMPARE_MAX;
-  document.querySelectorAll('#compare-picks input').forEach(i => {
+  /** @type {NodeListOf<HTMLInputElement>} */ (document.querySelectorAll('#compare-picks input')).forEach(i => {
     i.checked = state.compare.includes(i.value);
     i.disabled = full && !i.checked;
     // CSP で style 属性は使えないので、色は JS で付ける。主要通貨は選んでいなくても決まった色を見せる
     const fixed = CURRENCIES.find(c => c.code === i.value)?.color;
-    i.nextElementSibling.style.background = colors[i.value] || fixed || 'transparent';
+    /** @type {HTMLElement} */ (i.nextElementSibling).style.background = colors[i.value] || fixed || 'transparent';
   });
   $('compare-note').textContent = full ? `同時に選べるのは ${COMPARE_MAX} 通貨までです` : '';
 }
@@ -317,7 +319,7 @@ export function syncComparePicks() {
 export function initComparePicks() {
   buildComparePicks();
   $('compare-picks').onchange = () => {
-    const inputs = [...document.querySelectorAll('#compare-picks input')];
+    const inputs = [.../** @type {NodeListOf<HTMLInputElement>} */ (document.querySelectorAll('#compare-picks input'))];
     // レート取得前でまだ選択欄にない通貨（保存値・URL の値）は残す
     const notShown = state.compare.filter(c => !inputs.some(i => i.value === c));
     state.compare = [...inputs.filter(i => i.checked).map(i => i.value), ...notShown].slice(0, COMPARE_MAX);

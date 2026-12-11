@@ -22,12 +22,14 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - name: ESLint・Playwright・Chromium を入れる（版は package-lock.json）
+      - name: ESLint・TypeScript・Playwright・Chromium を入れる（版は package-lock.json）
         run: |
           npm ci
           npx playwright install --with-deps chromium
       - name: Lint（ESLint）
         run: npx eslint .
+      - name: 型チェック（tsc。出力はしない）
+        run: npx tsc -p .
       - name: 静的サーバーを起動
         run: |
           python3 -m http.server 8000 &

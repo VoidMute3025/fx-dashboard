@@ -42,14 +42,15 @@ export async function takeBackgroundHits() {
 export async function syncPeriodicCheck(hasAlerts) {
   if (!('serviceWorker' in navigator) || !window.isSecureContext) return 'unsupported';
   try {
-    const reg = await navigator.serviceWorker.ready;
+    // periodicSync は Chrome・Edge だけにあり、lib.dom に型がない
+    const reg = /** @type {ServiceWorkerRegistration & { periodicSync?: any }} */ (await navigator.serviceWorker.ready);
     if (!('periodicSync' in reg)) return 'unsupported';
     const notify = 'Notification' in window && Notification.permission === 'granted';
     if (!hasAlerts || !notify) {
       await reg.periodicSync.unregister(BG_TAG).catch(() => {});
       return hasAlerts ? 'no-notify' : 'no-alerts';
     }
-    const { state } = await navigator.permissions.query({ name: 'periodic-background-sync' });
+    const { state } = await navigator.permissions.query({ name: /** @type {PermissionName} */ ('periodic-background-sync') });
     if (state !== 'granted') return 'not-allowed';
     await reg.periodicSync.register(BG_TAG, { minInterval: MIN_INTERVAL });
     return 'on';

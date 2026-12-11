@@ -14,7 +14,8 @@ export const CONV_CODES = [{ code: 'JPY', name: '日本円' }, ...CURRENCIES];
 export const CONV_DEFAULT = { amount: 10000, from: 'JPY', to: 'USD' }; // 換算の既定値（URL ではこの値のとき省く）
 // 比較チャートで同時に選べる通貨の数（線の色は CURRENCIES の 8 色を使い回す）
 export const COMPARE_MAX = CURRENCIES.length;
-export const PERIODS =[ ['1M', 30], ['3M', 91], ['6M', 182], ['1Y', 365], ['5Y', 1826] ];
+/** @type {[label: string, days: number][]} */
+export const PERIODS = [ ['1M', 30], ['3M', 91], ['6M', 182], ['1Y', 365], ['5Y', 1826] ];
 export const MA_SPANS = [25, 75];
 export const MA_WARMUP_DAYS = 120; // 75営業日ぶんを確保するための余分な暦日
 export const CHART_CACHE_MAX = 20;

@@ -1,0 +1,18 @@
+﻿{
+  // 型チェックだけに使う（tsc -p . / npm run typecheck）。出力はせず、画面はビルド不要のまま
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "target": "es2022",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "lib": ["es2023", "dom", "dom.iterable"],
+    "skipLibCheck": true,
+    // まずは型の食い違いだけを見る。null や暗黙の any の検査は、型注釈を足しながら段階的に入れる
+    "strict": false
+  },
+  "include": ["js/**/*.js", "types/**/*.d.ts"],
+  // SW と共有するもの（import / export なし）と、head で同期読み込みするものは、まだ対象外
+  "exclude": ["js/alert-core.js", "js/sw-core.js", "js/theme-boot.js"]
+}

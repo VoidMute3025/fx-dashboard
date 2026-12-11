@@ -41,7 +41,7 @@ document.addEventListener('visibilitychange', autoTick); // タブに戻った�
     document.documentElement.dataset.theme = theme;
     // ブラウザやホーム画面アプリのバーの色もテーマに合わせる
     $('theme-color').content = theme === 'dark' ? '#0f1218' : '#f5f6f8';
-    document.querySelectorAll('#theme .btn').forEach(b => {
+    /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('#theme .btn')).forEach(b => {
       const on = b.dataset.themePref === pref;
       b.classList.toggle('active', on);
       b.setAttribute('aria-pressed', String(on));
@@ -49,7 +49,7 @@ document.addEventListener('visibilitychange', autoTick); // タブに戻った�
     // チャートは配色を描画時に読むので、テーマが変わったら描き直す
     if (changed && chart) loadChart();
   };
-  document.querySelectorAll('#theme .btn').forEach(b => b.onclick = () => {
+  /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('#theme .btn')).forEach(b => b.onclick = () => {
     pref = b.dataset.themePref; store.set('theme', pref); apply();
   });
   mq.addEventListener('change', () => { if (pref === 'auto') apply(); });
@@ -60,7 +60,7 @@ initPwa({ onOnline: () => { reloadRates(); loadNews(); } });
 
 /* ---------- セクションの折りたたみ ---------- */
 {
-  const sections = [...document.querySelectorAll('section[data-sec]')];
+  const sections = [.../** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('section[data-sec]'))];
   const collapsed = new Set(store.get('collapsed', []));
   const apply = sec => {
     const isCol = collapsed.has(sec.dataset.sec);
@@ -74,7 +74,7 @@ initPwa({ onOnline: () => { reloadRates(); loadNews(); } });
   const resume = () => { if (!collapsed.has('news')) autoTick(); };
   const save = () => store.set('collapsed', [...collapsed]);
   sections.forEach(sec => {
-    sec.querySelector('.sec-toggle').onclick = () => {
+    /** @type {HTMLElement} */ (sec.querySelector('.sec-toggle')).onclick = () => {
       const id = sec.dataset.sec;
       collapsed.has(id) ? collapsed.delete(id) : collapsed.add(id);
       apply(sec); save();
@@ -139,8 +139,8 @@ getJSON(`${API}/currencies`).then(n => {
 /* ---------- チャート ---------- */
 $('pair').onchange = e => { state.pair = e.target.value; syncUI(); loadChart(); };
 $('periods').innerHTML = PERIODS.map(([l, d]) => `<button class="btn" data-days="${d}">${l}</button>`).join('');
-document.querySelectorAll('#periods .btn').forEach(b => b.onclick = () => { state.days = +b.dataset.days; syncUI(); loadChart(); });
-document.querySelectorAll('#modes .btn').forEach(b => b.onclick = () => { state.mode = b.dataset.mode; syncUI(); loadChart(); });
+/** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('#periods .btn')).forEach(b => b.onclick = () => { state.days = +b.dataset.days; syncUI(); loadChart(); });
+/** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('#modes .btn')).forEach(b => b.onclick = () => { state.mode = b.dataset.mode; syncUI(); loadChart(); });
 $('ma').onchange = e => { state.ma = e.target.checked; store.set('ma', state.ma); loadChart(); };
 $('bb').onchange = e => { state.bb = e.target.checked; store.set('bb', state.bb); loadChart(); };
 $('rsi').onchange = e => { state.rsi = e.target.checked; store.set('rsi', state.rsi); loadChart(); };
