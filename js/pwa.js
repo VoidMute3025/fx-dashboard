@@ -3,6 +3,7 @@ import { $ } from './util.js';
 
 const UPDATE_CHECK_INTERVAL = 60 * 60 * 1000; // タブに戻ったとき、前回からこれ以上たっていれば更新を確かめる
 
+/** @param {{ onOnline: () => void }} opts */
 export function initPwa({ onOnline }) {
   // Service Worker は https か localhost のときだけ使える。対象はこのダッシュボードの URL だけに限定
   if ('serviceWorker' in navigator && window.isSecureContext) {

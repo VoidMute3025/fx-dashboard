@@ -17,6 +17,13 @@
     "js/news-utils.js",
     "js/alert-core.js",
     "js/sw-core.js",
+    "js/state.js",
+    "js/bg-sync.js",
+    "js/pwa.js",
+    "js/theme-boot.js",
+    "js/chart-table.js",
+    "js/compare-picks.js",
+    "js/alerts.js",
     "types/globals.d.ts",
     "types/models.d.ts"
   ]

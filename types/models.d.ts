@@ -41,3 +41,6 @@ interface NewsItem { title: string; url: string; time: number; desc: string; }
 
 /** parseFeed の戻り値。filtered: true=絞り込んだ / false=該当がなく絞り込まず / undefined=絞り込みなし */
 interface NewsResult { items: NewsItem[]; source: string; filtered?: boolean; }
+
+/** アラートの発動履歴 1 件。at は発動を記録した時刻（ミリ秒） */
+interface HistoryEntry { at: number; text: string; }

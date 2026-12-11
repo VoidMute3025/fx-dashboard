@@ -68,7 +68,7 @@
   const DIR_LABEL = { both: '±', up: '+', down: '−' };
   /** @type {(a: FxAlert) => a is PctAlert} */
   const isPct = a => a.type === 'pct';
-  /** @type {(a: PriceAlert, v: number) => boolean} */
+  /** @type {(a: Pick<PriceAlert, 'op' | 'target'>, v: number) => boolean} */
   const isMet = (a, v) => a.op === '>=' ? v >= a.target : v <= a.target;
   // chg: 前日比（%）
   /** @type {(a: PctAlert, chg: number) => boolean} */

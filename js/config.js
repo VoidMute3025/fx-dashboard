@@ -26,6 +26,7 @@ export const RATES_INTERVAL = 30 * 60 * 1000;
 export const ECB_PUBLISH_HOUR = 16;
 
 // 通貨名（日本語名がないものは API の英語名、それもなければコード）
+/** @type {Record<string, string>} */
 export const JP_NAMES = {
   JPY: '日本円', USD: '米ドル', EUR: 'ユーロ', GBP: '英ポンド', AUD: '豪ドル', CAD: 'カナダドル', CHF: 'スイスフラン',
   CNY: '人民元', KRW: '韓国ウォン', NZD: 'NZドル', HKD: '香港ドル', SGD: 'シンガポールドル', SEK: 'スウェーデンクローナ',

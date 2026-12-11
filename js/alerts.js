@@ -8,8 +8,11 @@ import { mirrorAlerts, mirrorNotify, takeBackgroundHits, syncPeriodicCheck, BG_S
 
 // 保存のたびに、ページを閉じている間の確認（SW）用の写しと登録も更新する（アラートが 0 件なら解除）
 const saveAlerts = () => { store.set('alerts', state.alerts); mirrorAlerts(state.alerts); syncBackgroundCheck(); };
+/** @type {(a: PctAlert) => string} */
 const pctCond = a => `前日比 ${DIR_LABEL[a.dir]}${fmt(a.pct)}% ${DIR_TEXT[a.dir]}`;
+/** @type {(p: Pair) => number} */
 const dayChg = p => { const v = cross(p, 'last'), b = cross(p, 'prev'); return (v - b) / b * 100; };
+/** @type {(a: FxAlert) => boolean} */
 const firedToday = a => isPct(a) && !!state.rates && a.lastHit === state.rates.date;
 
 // アラートを判定する。レート指定は達成時に 1 回だけ、前日比は基準日ごとに 1 回知らせる
@@ -26,6 +29,7 @@ export function checkAlerts() {
 }
 
 // 発動履歴とお知らせ欄に載せる（entries: { at, text }）
+/** @param {HistoryEntry[]} entries */
 function recordHits(entries) {
   state.history = [...entries, ...state.history].slice(0, MAX_HISTORY);
   store.set('alertHistory', state.history);
@@ -37,6 +41,7 @@ function recordHits(entries) {
 // ページを閉じている間に SW が発動させた分を取り込む（通知は SW が出し済み）。
 // 取り込んだ後は、今のアラートを写しに書き直す
 export async function applyBackgroundHits() {
+  /** @type {(AlertHit & { at: number })[]} */
   const events = await takeBackgroundHits();
   if (events.length) {
     applyHits(state.alerts, events);
@@ -56,6 +61,7 @@ export async function syncBackgroundCheck() {
 
 // Android の Chrome は new Notification() を受け付けない（例外になる）ので、
 // Service Worker があればその showNotification を使い、なければ従来の方法で出す
+/** @param {FxNotification} n */
 async function notify({ body, tag }) {
   const title = '為替レートアラート';
   const opts = { body, tag, icon: 'fx-icons/icon-192.png', badge: 'fx-icons/icon-192.png' };
@@ -92,8 +98,10 @@ export function initNotifyPrefs() {
 
 /* ---------- 編集 ---------- */
 // 編集中のアラートの id（追加フォームを編集に使う）
+/** @type {number | null} */
 let editingId = null;
 
+/** @param {FxAlert} a */
 function startEdit(a) {
   editingId = a.id;
   $('alert-type').value = isPct(a) ? 'pct' : 'price';
@@ -119,6 +127,7 @@ export function cancelEdit() {
 
 // 追加、または編集中のアラートとの置き換え。編集したものは新しい id で待機中から始める
 // （SW が古い条件で残した発動の記録が、新しい条件に当てはまらないように）
+/** @param {FxAlert} item */
 function commitAlert(item) {
   const i = editingId == null ? -1 : state.alerts.findIndex(a => a.id === editingId);
   if (i >= 0) state.alerts[i] = item; else state.alerts.push(item);
@@ -129,7 +138,9 @@ function commitAlert(item) {
   }
 }
 
+/** @type {(a: FxAlert, hit: boolean) => string} */
 const rowClass = (a, hit) => [hit && 'hit', a.id === editingId && 'editing'].filter(Boolean).join(' ');
+/** @type {(a: FxAlert, p: Pair) => string} */
 const opButtons = (a, p) => `
   <button class="btn" data-act="edit" data-id="${a.id}" aria-label="${esc(pairLabel(p))} のアラートを編集">編集</button>
   <button class="btn" data-act="del" data-id="${a.id}" aria-label="${esc(pairLabel(p))} のアラートを削除">削除</button>`;
@@ -143,7 +154,7 @@ export function renderAlerts() {
       const p = pairOf(a.pair), v = cross(p, 'last');
       if (isPct(a)) {
         const chg = isNaN(v) ? NaN : dayChg(p), today = firedToday(a);
-        const st = today ? `<span class="badge hit">発動 ${esc(a.lastHit)}（${a.hitChg > 0 ? '+' : ''}${fmt(a.hitChg)}%）</span>`
+        const st = today ? `<span class="badge hit">発動 ${esc(a.lastHit)}（${(a.hitChg ?? 0) > 0 ? '+' : ''}${fmt(a.hitChg)}%）</span>`
           : `<span class="badge">監視中${a.lastHit ? `（前回 ${esc(a.lastHit)}）` : ''}</span>`;
         return `<tr class="${rowClass(a, today)}">
           <td data-label="ペア"><b>${esc(pairLabel(p))}</b></td>
@@ -171,8 +182,8 @@ export function renderAlerts() {
         </td>
       </tr>`;
     }).join('')}</tbody></table>`; });
-  box.querySelectorAll('button[data-act]').forEach(b => b.onclick = () => {
-    const a = state.alerts.find(x => x.id === +b.dataset.id);
+  box.querySelectorAll('button[data-act]').forEach((/** @type {HTMLButtonElement} */ b) => b.onclick = () => {
+    const a = state.alerts.find(x => x.id === Number(b.dataset.id));
     if (!a) return;
     if (b.dataset.act === 'edit') { startEdit(a); return; }
     if (b.dataset.act === 'del') {
@@ -180,6 +191,7 @@ export function renderAlerts() {
       if (editingId === a.id) cancelEdit();
       $('alert-msg').textContent = '';
     } else {
+      if (isPct(a)) return; // 再設定のボタンはレート指定のアラートにだけある
       // 今も条件を満たしているなら、待機中に戻すとすぐ再達成するので戻さない
       const v = cross(pairOf(a.pair), 'last');
       if (!isNaN(v) && isMet(a, v)) { $('alert-msg').textContent = '現在のレートも条件を満たしているため再設定できません。新しい目標で追加してください。'; return; }
@@ -247,7 +259,7 @@ export function renderHistory() {
   const ul = $('alert-history');
   $('history-clear').disabled = !state.history.length;
   if (!state.history.length) { ul.innerHTML = '<li class="msg">まだ発動していません。</li>'; return; }
-  const when = t => new Date(t).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const when = (/** @type {number} */ t) => new Date(t).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
   ul.innerHTML = state.history.map(h => `<li><time datetime="${new Date(h.at).toISOString()}">${esc(when(h.at))}</time><span>${esc(h.text)}</span></li>`).join('');
 }
 
@@ -260,7 +272,7 @@ export function clearHistory() {
 export function markCards() {
   /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('.rate[data-key]')).forEach(card => {
     const mine = state.alerts.filter(a => a.pair === card.dataset.key);
-    card.classList.toggle('alert-hit', mine.some(a => a.status === 'hit' || firedToday(a)));
+    card.classList.toggle('alert-hit', mine.some(a => (!isPct(a) && a.status === 'hit') || firedToday(a)));
     const label = card.querySelector('.pair');
     if (!label) return;
     label.querySelector('.bell')?.remove();

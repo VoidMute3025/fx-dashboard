@@ -121,7 +121,7 @@ push と pull request のたびに GitHub Actions（`.github/workflows/test.yml`
 
 1. `tests/check-sw.py`：push なら直前の commit、pull request なら基準のブランチと比べて、画面のファイルが変わったのに `VERSION` が同じなら失敗する。`js/` のファイルが `SHELL` から漏れていても失敗する。
 2. Lint：`npx eslint .`（設定は `eslint.config.mjs`。未定義の変数・使っていない変数・import 漏れなど）。
-   型チェック：`npx tsc -p .`（画面。設定は `tsconfig.json`。`js/` のすべて）、`npx tsc -p tsconfig.strict.json`（暗黙の any を禁止。今は DOM に依存しない `util.js`・`validate.js`・`alert-core.js`・`sw-core.js` などだけ）と `npx tsc -p tsconfig.sw.json`（`fx-sw.js`。暗黙の any も禁止）。`npm run typecheck` で 3 つを実行する。JSDoc の型注釈で検査し、出力はしないので、画面はビルド不要のまま。`strict` のうち有効なのは `strictNullChecks` と、上の一部のファイルの `noImplicitAny` だけ。共通のデータの型は `types/models.d.ts` にあり、`/** @param {FxAlert} a */` のように使う。DOM の要素の型は `/** @type {HTMLInputElement} */ (式)` の形で付ける。`$()` は any を返す。
+   型チェック：`npx tsc -p .`（画面。設定は `tsconfig.json`。`js/` のすべて）、`npx tsc -p tsconfig.strict.json`（暗黙の any を禁止。今は `util.js`・`validate.js`・`alert-core.js`・`sw-core.js`・`state.js`・`alerts.js`・`chart-table.js` など 17 ファイル。`hash.js`・`news.js`・`chart.js`・`rates.js`・`watch.js`・`settings.js`・`main.js` はまだ）と `npx tsc -p tsconfig.sw.json`（`fx-sw.js`。暗黙の any も禁止）。`npm run typecheck` で 3 つを実行する。JSDoc の型注釈で検査し、出力はしないので、画面はビルド不要のまま。`strict` のうち有効なのは `strictNullChecks` と、上の一部のファイルの `noImplicitAny` だけ。共通のデータの型は `types/models.d.ts` にあり、`/** @param {FxAlert} a */` のように使う。DOM の要素の型は `/** @type {HTMLInputElement} */ (式)` の形で付ける。`$()` は any を返す。
 3. 単体テスト：Ubuntu 上で `python3 -m http.server` を起動し、Playwright のヘッドレス Chromium で `tests/index.html` を開いて、`tests/run-headless.mjs` が結果を判定する（失敗したテストかコンソールエラーがあれば失敗）。
 4. E2E テスト：`npx playwright test`（`tests/*.spec.mjs`）が `fx-dashboard.html` を開いて操作する。失敗したときは、レポートとトレースを Actions の成果物（`playwright-report`、7 日間）に保存する。
 

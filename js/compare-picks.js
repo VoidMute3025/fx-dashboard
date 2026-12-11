@@ -6,7 +6,9 @@ import { state, curName } from './state.js';
 // 線の色：主要通貨は決まった色、その他の通貨は、選ばれた主要通貨が使っていない色を順に割り当てる。
 // 同時に選べるのは COMPARE_MAX（= 色の数）までなので、色は重ならない
 const PALETTE = CURRENCIES.map(c => c.color);
+/** @param {string[]} codes @returns {Record<string, string>} 通貨コード → 線の色 */
 export function compareColors(codes) {
+  /** @type {Record<string, string>} */
   const out = {};
   codes.forEach(c => { const m = CURRENCIES.find(x => x.code === c); if (m) out[c] = m.color; });
   const free = PALETTE.filter(p => !Object.values(out).includes(p));
@@ -18,7 +20,7 @@ export function compareColors(codes) {
 export function buildComparePicks() {
   const majors = CURRENCIES.map(c => c.code);
   const others = state.rates ? Object.keys(state.rates.last).filter(c => c !== 'JPY' && !majors.includes(c)).sort() : [];
-  const box = c => `<label class="toggle" title="${esc(curName(c))}"><input type="checkbox" value="${esc(c)}"><span class="sw"></span>${esc(c)}</label>`;
+  const box = (/** @type {string} */ c) => `<label class="toggle" title="${esc(curName(c))}"><input type="checkbox" value="${esc(c)}"><span class="sw"></span>${esc(c)}</label>`;
   keepFocus($('compare-main'), () => { $('compare-main').innerHTML = majors.map(box).join(''); });
   keepFocus($('compare-more'), () => { $('compare-more').innerHTML = others.map(box).join(''); });
   $('compare-more-wrap').hidden = !others.length;
@@ -42,6 +44,7 @@ export function syncComparePicks() {
 }
 
 // onChange: 選択が変わったとき（チャートを描き直す）
+/** @param {() => void} onChange */
 export function initComparePicks(onChange) {
   buildComparePicks();
   $('compare-picks').onchange = () => {

@@ -9,21 +9,23 @@ const MIN_INTERVAL = 12 * 60 * 60 * 1000; // ECB のレートは 1 日 1 回な�
 // db: テストでは別の名前を渡し、本物の保存先を汚さない
 export function bgStore(db = BG_DB) {
   return {
-    put: (key, value) => withStore(db, 'readwrite', s => { s.put(value, key); }),
-    get: key => withStore(db, 'readonly', s => { const r = s.get(key); return () => r.result; }),
+    put: (/** @type {string} */ key, /** @type {any} */ value) => withStore(db, 'readwrite', (/** @type {IDBObjectStore} */ s) => { s.put(value, key); }),
+    get: (/** @type {string} */ key) => withStore(db, 'readonly', (/** @type {IDBObjectStore} */ s) => { const r = s.get(key); return () => r.result; }),
     // 読んで消す（同じトランザクションなので、間に SW が書いた分を取りこぼさない）
-    take: key => withStore(db, 'readwrite', s => { const r = s.get(key); s.delete(key); return () => r.result; }),
+    take: (/** @type {string} */ key) => withStore(db, 'readwrite', (/** @type {IDBObjectStore} */ s) => { const r = s.get(key); s.delete(key); return () => r.result; }),
   };
 }
 
 const store = bgStore();
 
 // アラートの写しを SW 用に書く（失敗しても画面の動作には影響させない）
+/** @param {FxAlert[]} alerts */
 export async function mirrorAlerts(alerts) {
   try { await store.put('alerts', JSON.parse(JSON.stringify(alerts))); } catch {}
 }
 
 // 通知の設定の写しを SW 用に書く
+/** @param {NotifyPrefs} prefs */
 export async function mirrorNotify(prefs) {
   try { await store.put('notify', { ...prefs }); } catch {}
 }
@@ -39,6 +41,7 @@ export async function takeBackgroundHits() {
 //   'no-notify'   通知が許可されていないので解除した
 //   'not-allowed' ブラウザが許可していない（インストールしていない、など）
 //   'unsupported' このブラウザでは使えない
+/** @param {boolean} hasAlerts */
 export async function syncPeriodicCheck(hasAlerts) {
   if (!('serviceWorker' in navigator) || !window.isSecureContext) return 'unsupported';
   try {
@@ -59,6 +62,7 @@ export async function syncPeriodicCheck(hasAlerts) {
   }
 }
 
+/** @type {Record<string, string>} */
 export const BG_STATUS_TEXT = {
   'on': 'ページを閉じていても、ブラウザが決める間隔（最短 12 時間ほど）でアラートを確認します。',
   'no-alerts': '',
