@@ -41,7 +41,7 @@
   function latestTwo(data) {
     const dates = Object.keys(data?.rates ?? {}).sort();
     if (dates.length < 2) throw new Error('直近 2 営業日のレートがありません');
-    const last = dates.at(-1), prev = dates.at(-2);
+    const [prev, last] = dates.slice(-2);
     return { date: last, last: { ...data.rates[last], JPY: 1 }, prev: { ...data.rates[prev], JPY: 1 } };
   }
   // 直近 2 営業日を確実に含むよう 10 日分を取る（画面の loadRates と SW のバックグラウンド確認で共有）

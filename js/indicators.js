@@ -15,7 +15,10 @@ export function sma(vals, span) {
 // ボリンジャーバンド（中心 = span 日の単純移動平均、上下 = 中心 ± k × 標準偏差）
 export function bollinger(vals, span = 20, k = 2) {
   const mid = sma(vals, span);
-  const upper = mid.map(() => null), lower = mid.map(() => null);
+  /** @type {(number | null)[]} */
+  const upper = mid.map(() => null);
+  /** @type {(number | null)[]} */
+  const lower = mid.map(() => null);
   mid.forEach((m, i) => {
     if (m == null) return;
     let s = 0;

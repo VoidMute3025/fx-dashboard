@@ -39,7 +39,7 @@ const digitsCache = new Map();
 export function currencyDigits(code) {
   if (!digitsCache.has(code)) {
     let d = 2;
-    try { d = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: code }).resolvedOptions().maximumFractionDigits; } catch {}
+    try { d = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: code }).resolvedOptions().maximumFractionDigits ?? 2; } catch {}
     digitsCache.set(code, d);
   }
   return digitsCache.get(code);

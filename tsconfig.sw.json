@@ -1,0 +1,9 @@
+{
+  // Service Worker（fx-sw.js）の型チェック。画面と違い DOM はなく、self は ServiceWorkerGlobalScope
+  // importScripts で読む alert-core.js・sw-core.js は、画面側の tsconfig.json で検査する
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["es2023", "webworker"]
+  },
+  "include": ["fx-sw.js", "types/sw.d.ts"]
+}

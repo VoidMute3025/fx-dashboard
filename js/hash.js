@@ -39,7 +39,7 @@ export function parseHash(hash) {
   const per = PERIODS.find(([l]) => l === (p.get('p') || '').toUpperCase());
   if (per) out.days = per[1];
   if (p.has('c')) {
-    const c = cleanCompare(p.get('c').toUpperCase().split(','));
+    const c = cleanCompare((p.get('c') ?? '').toUpperCase().split(','));
     if (c.length) out.compare = c;
   }
   out.ma = p.get('ma') !== '0';

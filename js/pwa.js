@@ -27,6 +27,8 @@ export function initPwa({ onOnline }) {
   $('update-reload').onclick = () => location.reload();
 
   // Chrome / Edge のインストール案内（iPhone の Safari は共有メニューの「ホーム画面に追加」を使う）
+  // BeforeInstallPromptEvent（Chrome・Edge だけ。lib.dom に型がない）
+  /** @type {any} */
   let installEvent = null;
   window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvent = e; $('install').hidden = false; });
   window.addEventListener('appinstalled', () => { installEvent = null; $('install').hidden = true; });

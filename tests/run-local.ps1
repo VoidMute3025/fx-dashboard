@@ -40,7 +40,8 @@ try {
   $steps = @(
     @{ name = 'SW の検査（直前の commit と比較）'; exe = 'python'; args = @('tests/check-sw.py', 'HEAD') },
     @{ name = 'Lint（ESLint）'; exe = 'npx'; args = @('--no-install', 'eslint', '.') },
-    @{ name = '型チェック（tsc）'; exe = 'npx'; args = @('--no-install', 'tsc', '-p', '.') },
+    @{ name = '型チェック（tsc・画面）'; exe = 'npx'; args = @('--no-install', 'tsc', '-p', '.') },
+    @{ name = '型チェック（tsc・SW）'; exe = 'npx'; args = @('--no-install', 'tsc', '-p', 'tsconfig.sw.json') },
     @{ name = '単体テスト'; exe = 'node'; args = @('tests/run-headless.mjs', "$base/tests/index.html") },
     @{ name = '画面の E2E テスト'; exe = 'npx'; args = @('--no-install', 'playwright', 'test') }
   )

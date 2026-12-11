@@ -19,10 +19,10 @@ export const state = {
   compare: store.get('compare', ['USD', 'EUR', 'GBP']),
   auto: store.get('auto', true),
   last: { rates: 0, news: 0 },
-  rates: null,   // { date, last, prev }: 1円あたりの各通貨（JPY = 1）
+  rates: /** @type {{ date: string, last: Record<string, number>, prev: Record<string, number> } | null} */ (null), // { date, last, prev }: 1円あたりの各通貨（JPY = 1）
   ratesSaved: false, // rates が前回保存した分（まだ取得できていない）。この間はアラートを判定しない
-  yen: null,     // 換算用：1通貨あたりの円
-  rateDate: null,
+  yen: /** @type {Record<string, number> | null} */ (null), // 換算用：1通貨あたりの円
+  rateDate: /** @type {string | null} */ (null),
 };
 
 // API から取った英語の通貨名（日本語名がない通貨用）

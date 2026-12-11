@@ -135,19 +135,20 @@ export function renderConverter() {
   const amount = parseAmount($('conv-amount').value);
   $('conv-copy').disabled = true; // 換算できたときだけ押せる
   $('conv-copied').textContent = '';
-  if (!state.yen) { $('conv-result').textContent = 'レート取得待ち…'; return; }
+  const yen = state.yen;
+  if (!yen) { $('conv-result').textContent = 'レート取得待ち…'; return; }
   if (isNaN(amount)) {
     $('conv-result').innerHTML = '<span class="err">金額を数値で入力してください</span>';
     $('conv-rate').textContent = ''; $('conv-all').innerHTML = '';
     return;
   }
-  const missing = [from, to].filter(c => !state.yen[c]);
+  const missing = [from, to].filter(c => !yen[c]);
   if (missing.length) {
     $('conv-result').innerHTML = `<span class="err">${esc(missing.join('・'))} はレートなし</span>`;
     $('conv-rate').textContent = ''; $('conv-all').innerHTML = '';
     return;
   }
-  const conv = (v, a, b) => v * state.yen[a] / state.yen[b];
+  const conv = (v, a, b) => v * yen[a] / yen[b];
   $('conv-result').textContent = `${fmtMoney(amount, from)} ${from} = ${fmtMoney(conv(amount, from, to), to)} ${to}`;
   $('conv-copy').disabled = false;
   // 値が 1 以上になる向き（例: 1 USD = 161 JPY）を先に表示
@@ -155,7 +156,7 @@ export function renderConverter() {
   $('conv-rate').textContent = from === to ? '' :
     `1 ${hi} = ${fmtRate(conv(1, hi, lo))} ${lo} ／ 1 ${lo} = ${fmtRate(conv(1, lo, hi))} ${hi}（基準日 ${state.rateDate}）`;
   // 一覧は選んだ通貨（レートがあるものだけ）。換算先が入っていなければ、それも足す
-  const picked = convList.filter(c => state.yen[c]);
+  const picked = convList.filter(c => yen[c]);
   const list = picked.includes(to) ? picked : [...picked, to];
   $('conv-all').innerHTML = list.filter(c => c !== from).map(c =>
     `<span>${esc(curName(c))}: <b>${fmtMoney(conv(amount, from, c), c)}</b> ${esc(c)}</span>`).join('');
@@ -190,6 +191,7 @@ let convList = sortCodes(Array.isArray(savedList) ? savedList.filter(c => typeof
 const saveConvList = list => { convList = sortCodes(list); store.set('convList', convList); };
 
 function fillConvPick() {
+  if (!state.rates) return;
   const codes = Object.keys(state.rates.last);
   const box = c => `<label class="toggle" title="${esc(curName(c))}"><input type="checkbox" value="${esc(c)}"${convList.includes(c) ? ' checked' : ''}>${esc(c)}</label>`;
   const group = (label, list) => list.length ? `<div class="conv-pick-group"><b>${label}</b>${list.map(box).join('')}</div>` : '';

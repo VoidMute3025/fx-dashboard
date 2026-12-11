@@ -1,5 +1,5 @@
 ﻿{
-  // 型チェックだけに使う（tsc -p . / npm run typecheck）。出力はせず、画面はビルド不要のまま
+  // 画面（js/）の型チェック（npm run typecheck で、SW 用の tsconfig.sw.json と一緒に実行）。出力はせず、画面はビルド不要のまま
   "compilerOptions": {
     "allowJs": true,
     "checkJs": true,
@@ -9,10 +9,10 @@
     "moduleResolution": "bundler",
     "lib": ["es2023", "dom", "dom.iterable"],
     "skipLibCheck": true,
-    // まずは型の食い違いだけを見る。null や暗黙の any の検査は、型注釈を足しながら段階的に入れる
-    "strict": false
+    // 段階的に厳しくする。null の検査は有効。暗黙の any（noImplicitAny）などは、型注釈を足しながら次の段階で入れる
+    "strict": false,
+    "strictNullChecks": true
   },
-  "include": ["js/**/*.js", "types/**/*.d.ts"],
-  // SW と共有するもの（import / export なし）と、head で同期読み込みするものは、まだ対象外
-  "exclude": ["js/alert-core.js", "js/sw-core.js", "js/theme-boot.js"]
+  // types/sw.d.ts は SW 用（self の型が画面と違う）なので、ここでは読まない
+  "include": ["js/**/*.js", "types/globals.d.ts"]
 }

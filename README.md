@@ -56,8 +56,10 @@ package.json               テスト・Lint・型チェックの道具（ESLint�
 package-lock.json          上の版の固定（npm ci で入れる）
 playwright.config.mjs      E2E テストの設定
 eslint.config.mjs          ESLint の設定
-tsconfig.json              型チェックの設定（tsc は出力しない。検査だけ）
+tsconfig.json              画面（js/）の型チェックの設定（tsc は出力しない。検査だけ）
+tsconfig.sw.json           Service Worker（fx-sw.js）の型チェックの設定（lib は webworker）
 types/globals.d.ts         型チェック用の宣言（Chart など、<script> で読み込むもの）
+types/sw.d.ts              SW の型チェック用の宣言（SW だけのメンバー・periodicsync・importScripts で読むもの）
 .github/workflows/test.yml テストの自動実行（GitHub Actions）
 .github/dependabot.yml     GitHub Actions の版の更新確認（Dependabot）
 ```
@@ -111,7 +113,7 @@ push と pull request のたびに GitHub Actions（`.github/workflows/test.yml`
 
 1. `tests/check-sw.py`：push なら直前の commit、pull request なら基準のブランチと比べて、画面のファイルが変わったのに `VERSION` が同じなら失敗する。`js/` のファイルが `SHELL` から漏れていても失敗する。
 2. Lint：`npx eslint .`（設定は `eslint.config.mjs`。未定義の変数・使っていない変数・import 漏れなど）。
-   型チェック：`npx tsc -p .`（設定は `tsconfig.json`。`js/` の ES モジュールを JSDoc の型注釈で検査する。出力はしないので、画面はビルド不要のまま。今は `strict` を外しており、SW と共有する `alert-core.js`・`sw-core.js`、`theme-boot.js`、`fx-sw.js` は対象外）。DOM の要素の型は `/** @type {HTMLInputElement} */ (式)` の形で付ける。`$()` は any を返す。
+   型チェック：`npx tsc -p .`（画面。設定は `tsconfig.json`。`js/` のすべて）と `npx tsc -p tsconfig.sw.json`（`fx-sw.js`）。`npm run typecheck` で両方を実行する。JSDoc の型注釈で検査し、出力はしないので、画面はビルド不要のまま。`strict` のうち有効なのは `strictNullChecks` だけ（`noImplicitAny` などはまだ）。DOM の要素の型は `/** @type {HTMLInputElement} */ (式)` の形で付ける。`$()` は any を返す。
 3. 単体テスト：Ubuntu 上で `python3 -m http.server` を起動し、Playwright のヘッドレス Chromium で `tests/index.html` を開いて、`tests/run-headless.mjs` が結果を判定する（失敗したテストかコンソールエラーがあれば失敗）。
 4. E2E テスト：`npx playwright test`（`tests/e2e.spec.mjs`）が `fx-dashboard.html` を開いて操作する。失敗したときは、レポートとトレースを Actions の成果物（`playwright-report`、7 日間）に保存する。
 

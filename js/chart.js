@@ -6,12 +6,14 @@ import { sma, bollinger, rsi } from './indicators.js';
 import { state, curName } from './state.js';
 import { writeHash } from './hash.js';
 
+// Chart.js のインスタンス（型定義は同梱していない）
+/** @type {any} */
 export let chart = null;
 
 /* ---------- UI 状態の反映 ---------- */
 export function syncUI() {
   /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('.rate')).forEach(b => b.classList.toggle('active', state.mode === 'single' && b.dataset.key === state.pair));
-  /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('#periods .btn')).forEach(b => b.classList.toggle('active', +b.dataset.days === state.days));
+  /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('#periods .btn')).forEach(b => b.classList.toggle('active', Number(b.dataset.days) === state.days));
   /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('#modes .btn')).forEach(b => b.classList.toggle('active', b.dataset.mode === state.mode));
   const single = state.mode === 'single';
   $('pair').hidden = !single;
@@ -253,7 +255,7 @@ async function loadSingle(req) {
   const ind = [state.ma && '移動平均', state.bb && 'ボリンジャーバンド', state.rsi && 'RSI'].filter(Boolean);
   setChartLabel(`${label} の ${periodLabel()} チャート${ind.length ? `（${ind.join('・')}付き）` : ''}`);
 
-  const first = vals[0], last = vals.at(-1);
+  const first = vals[0], last = vals[vals.length - 1];
   const chg = last - first, pct = chg / first * 100;
   const cls = chg > 0 ? 'up' : chg < 0 ? 'down' : '';
   const sign = chg > 0 ? '+' : '';
@@ -350,7 +352,7 @@ async function loadCompare(req) {
   const datasets = picks.map(c => {
     const yen = dates.map(d => 1 / data.rates[d][c.code]);
     const idx = yen.map(v => v / yen[0] * 100);
-    results.push({ c, pct: idx.at(-1) - 100 });
+    results.push({ c, pct: idx[idx.length - 1] - 100 });
     return {
       label: unitLabel(c), data: idx, borderColor: c.color, backgroundColor: c.color,
       borderWidth: 2, pointRadius: 0, pointHoverRadius: 4, tension: 0.15, fill: false,

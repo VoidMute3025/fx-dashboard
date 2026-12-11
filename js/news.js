@@ -93,8 +93,8 @@ function showNewsNotice(text) {
 function pruneNewsCache(current) {
   const keep = new Set([...NEWS_PRESETS.map(x => x[1]), ...state.newsSaved, current].map(q => 'fx:news:' + q));
   try {
-    const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i));
-    keys.filter(k => k?.startsWith('fx:news:') && !keep.has(k)).forEach(k => localStorage.removeItem(k));
+    const keys = Array.from({ length: localStorage.length }, (_, i) => /** @type {string} */ (localStorage.key(i))); // 範囲内なので null にならない
+    keys.filter(k => k.startsWith('fx:news:') && !keep.has(k)).forEach(k => localStorage.removeItem(k));
   } catch {}
 }
 
