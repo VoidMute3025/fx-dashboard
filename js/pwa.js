@@ -11,7 +11,9 @@ export function initPwa({ onOnline }) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (hadController) $('update-banner').hidden = false;
     });
-    navigator.serviceWorker.register('fx-sw.js', { scope: './fx-dashboard' }).then(reg => {
+    // updateViaCache: 'none' … SW が importScripts で読む alert-core.js・sw-core.js も、更新のときは HTTP キャッシュを使わない。
+    // 既定（'imports'）だと、公開先のキャッシュ（GitHub Pages は max-age=600）の間、新しい fx-sw.js と古いファイルが混ざりうる
+    navigator.serviceWorker.register('fx-sw.js', { scope: './fx-dashboard', updateViaCache: 'none' }).then(reg => {
       // 開きっぱなしのホーム画面アプリでも新しい版に気づけるよう、ときどき確かめる
       let lastCheck = Date.now();
       document.addEventListener('visibilitychange', () => {
