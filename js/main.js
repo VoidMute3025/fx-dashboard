@@ -3,7 +3,9 @@ import { API, PERIODS, NEWS_PRESETS, NEWS_INTERVAL, RATES_INTERVAL } from './con
 import { $, store, getJSON, download } from './util.js';
 import { state, apiNames } from './state.js';
 import { newRatesMayExist } from './schedule.js';
-import { chart, chartCache, syncUI, loadChart, buildCsv, resetZoom, toggleTable, initComparePicks, buildComparePicks } from './chart.js';
+import { chart, chartCache, syncUI, loadChart, resetZoom } from './chart.js';
+import { buildCsv, toggleTable } from './chart-table.js';
+import { initComparePicks, buildComparePicks } from './compare-picks.js';
 import { loadRates, initConverter, fillConvSelects, setConverterFromUrl } from './rates.js';
 import { fillWatchSelects, renderWatch, addWatch, buildPairSelect } from './watch.js';
 import { addAlert, prefillAlertTarget, syncAlertForm, renderAlerts, renderHistory, clearHistory, syncPermButton,
@@ -147,7 +149,7 @@ $('rsi').onchange = e => { state.rsi = e.target.checked; store.set('rsi', state.
 $('zoom-reset').onclick = resetZoom;
 $('table-toggle').onclick = toggleTable;
 $('csv').onclick = () => { const c = buildCsv(); if (c) download(c.text, c.name, 'text/csv'); };
-initComparePicks(); // 比較する通貨（その他の通貨はレート取得後に足す）
+initComparePicks(loadChart); // 比較する通貨（その他の通貨はレート取得後に足す）
 
 /* ---------- 換算・自動更新・手動更新 ---------- */
 initConverter();

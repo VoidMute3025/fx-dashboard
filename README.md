@@ -49,6 +49,8 @@ js/                        JavaScript（ES モジュール）
   alert-rules.js           アラートの条件判定
   validate.js              設定ファイルの形のチェック
   news-utils.js            ニュースの取得元・記事の整形・重複除去
+  chart-table.js           チャートの CSV と数値の表（表示中のチャートは chart.js が bindChart で渡す）
+  compare-picks.js         比較チャートで比べる通貨の選択欄と線の色
   chart.js / rates.js / watch.js / alerts.js / news.js / hash.js / settings.js / pwa.js
                            各セクションの処理
 tests/                     テスト（ブラウザで実行）
@@ -64,7 +66,7 @@ types/sw.d.ts              SW の型チェック用の宣言（SW だけのメ�
 .github/dependabot.yml     GitHub Actions の版の更新確認（Dependabot）
 ```
 
-DOM や通信に依存しない関数は `config.js`・`util.js`・`pairs.js`・`alert-core.js`・`sw-core.js`・`indicators.js`・`schedule.js`・`alert-rules.js`・`validate.js`・`news-utils.js` に置き、テストから直接読み込めるようにしている。
+DOM や通信に依存しない関数は `config.js`・`util.js`・`pairs.js`・`alert-core.js`・`sw-core.js`・`indicators.js`・`schedule.js`・`alert-rules.js`・`validate.js`・`news-utils.js`（と `compare-picks.js` の `compareColors`・`chart-table.js` の `csvCell`）に置き、テストから直接読み込めるようにしている。
 
 ## ページを閉じている間のアラート確認
 
@@ -100,7 +102,8 @@ python -m http.server 8000
 Node.js などは不要。上と同じように http で配信し、ブラウザで `tests/index.html` を開くと実行され、結果が表で表示される（`window.testResults` にも入る）。
 
 - `tests/harness.js` … 小さなテスト実行器（`describe` / `test` / `eq` / `near` / `ok` / `throws`）
-- `tests/unit-tests.js` … テスト本体
+- `tests/unit-tests.js` … 単体テストの入口（`tests/unit/` の各ファイルを読み込むだけ）
+- `tests/unit/` … 単体テストの本体。`basics.js`（util・pairs・indicators・schedule）・`alerts.js`・`settings.js`（validate・hash）・`news.js`・`chart.js`・`sw-core.js` に分けている
 - `tests/e2e.spec.mjs` … 画面の E2E テスト（`@playwright/test`。`npx playwright test` で実行）。レートとニュースの API を固定データに置き換え、時計も固定して、表示・換算・アラートの追加と削除・ニュースの自動更新（折りたたみ中は止まる）・`#` からの状態の復元などを確かめる。アクセシビリティは `@axe-core/playwright` で、ライトとダークの両方を、最初の表示・アラートや表を開いた状態・比較チャートで調べ、違反が 1 件でもあれば失敗する。テストごとに新しいブラウザのコンテキストで始まる。判定は `expect` で、条件を満たすまで待つ。失敗したときは `test-results/` にトレースが残る（`npx playwright show-trace <ファイル>` で見られる）
 - `tests/run-local.ps1` … 下記の CI と同じテストを手元で一度に実行する（Windows の PowerShell）
 - `tests/check-sw.py` … `fx-sw.js` の `SHELL` の漏れ、`VERSION` の上げ忘れ、同梱ライブラリの `integrity` のずれを調べる（Python 3 の標準ライブラリだけで動く）

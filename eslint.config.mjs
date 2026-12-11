@@ -15,7 +15,7 @@ export default [
   },
   // 画面の ES モジュールとブラウザで動くテスト
   {
-    files: ['js/**/*.js', 'tests/harness.js', 'tests/unit-tests.js'],
+    files: ['js/**/*.js', 'tests/harness.js', 'tests/unit-tests.js', 'tests/unit/*.js'],
     languageOptions: { sourceType: 'module', globals: globals.browser },
   },
   // Chart.js は vendor/ から <script> で読み込み、window.Chart に入る

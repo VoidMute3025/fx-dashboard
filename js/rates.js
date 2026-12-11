@@ -5,7 +5,8 @@ import { $, store, fmt, hhmm, esc, digitsFor, parseAmount, currencyDigits, relTi
 import { isRatesSnapshot } from './validate.js';
 import { pairOf, pairLabel } from './pairs.js';
 import { state, cross, curName } from './state.js';
-import { syncUI, loadChart, buildComparePicks } from './chart.js';
+import { syncUI, loadChart } from './chart.js';
+import { buildComparePicks } from './compare-picks.js';
 import { fillWatchSelects, renderWatch } from './watch.js';
 import { checkAlerts, renderAlerts, prefillAlertTarget, markCards } from './alerts.js';
 

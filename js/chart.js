@@ -1,14 +1,17 @@
 // チャート（単体・比較）と、チャート周りの操作欄
-import { API, CURRENCIES, PERIODS, MA_SPANS, MA_WARMUP_DAYS, CHART_CACHE_MAX, COMPARE_MAX } from './config.js';
-import { $, store, cssVar, ymd, daysAgo, fmt, esc, digitsFor, getJSON, keepFocus } from './util.js';
+import { API, CURRENCIES, PERIODS, MA_SPANS, MA_WARMUP_DAYS, CHART_CACHE_MAX } from './config.js';
+import { $, cssVar, ymd, daysAgo, fmt, esc, digitsFor, getJSON } from './util.js';
 import { pairOf, pairLabel, unitLabel } from './pairs.js';
 import { sma, bollinger, rsi } from './indicators.js';
-import { state, curName } from './state.js';
+import { state } from './state.js';
 import { writeHash } from './hash.js';
+import { renderTable, tableSync, bindChart } from './chart-table.js';
+import { compareColors, syncComparePicks } from './compare-picks.js';
 
 // Chart.js のインスタンス（型定義は同梱していない）
 /** @type {any} */
 export let chart = null;
+bindChart(() => chart);
 
 /* ---------- UI 状態の反映 ---------- */
 export function syncUI() {
@@ -91,76 +94,6 @@ function drawChart(labels, datasets, { yFmt, tooltipLabel, legend, withRsi = fal
     plugins: [crosshair, tableSync],
   });
   syncZoomBtn();
-}
-
-// CSV の 1 セル（, " 改行を含むときは "" で囲む）
-export const csvCell = v => /[",\r\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v);
-
-// 表示中（拡大中ならその範囲）の日付の範囲と、表示中の系列。CSV と表で共有する
-function visibleData() {
-  const labels = chart.data.labels, sx = chart.scales.x;
-  const from = Math.max(0, Math.ceil(sx.min)), to = Math.min(labels.length - 1, Math.floor(sx.max));
-  const ds = chart.data.datasets.filter((d, i) => chart.isDatasetVisible(i));
-  return { labels, from, to, ds };
-}
-
-// 表示中のデータを CSV にする
-export function buildCsv() {
-  if (!chart) return null;
-  const { labels, from, to, ds } = visibleData();
-  const rows = [['日付', ...ds.map(d => d.label)]];
-  for (let i = from; i <= to; i++) rows.push([labels[i], ...ds.map(d => d.data[i] == null ? '' : +d.data[i].toFixed(6))]);
-  const name = state.mode === 'single' ? state.pair.replace('/', '').toLowerCase() : 'compare';
-  return {
-    text: '﻿' + rows.map(r => r.map(csvCell).join(',')).join('\r\n'), // Excel で文字化けしないよう BOM 付き
-    name: `fx-${name}-${labels[from]}_${labels[to]}.csv`,
-  };
-}
-
-/* ---------- 数値の表（画面読み上げでも個々の値を確かめられるように） ---------- */
-let tableOpen = false;
-let tableQueued = false;
-
-// 系列ごとの桁数（RSI は 1 桁、比較は 2 桁、単体はレートの大きさに合わせる）
-const digitsOf = d => {
-  if (d.yAxisID === 'rsi') return 1;
-  if (state.mode === 'compare') return 2;
-  const last = d.data.findLast(v => v != null);
-  return last == null ? 2 : digitsFor(last);
-};
-
-// 表示中のデータを表にする（新しい日付が上）
-export function renderTable() {
-  const box = $('chart-table');
-  if (!tableOpen) return;
-  if (!chart) { box.innerHTML = '<div class="msg">表示するデータがありません。</div>'; return; }
-  const { labels, from, to, ds } = visibleData();
-  const dg = ds.map(digitsOf);
-  const title = $('chart').getAttribute('aria-label');
-  const rows = [];
-  for (let i = to; i >= from; i--) {
-    rows.push(`<tr><th scope="row">${esc(labels[i])}</th>${ds.map((d, j) =>
-      `<td>${d.data[i] == null ? '—' : fmt(d.data[i], dg[j])}</td>`).join('')}</tr>`);
-  }
-  box.innerHTML = `<table><caption>${esc(title)}（${rows.length} 日分・新しい順）</caption>
-    <thead><tr><th scope="col">日付</th>${ds.map(d => `<th scope="col">${esc(d.label)}</th>`).join('')}</tr></thead>
-    <tbody>${rows.join('')}</tbody></table>`;
-}
-
-// 拡大・移動・凡例の切り替えのたびに呼ばれるので、1 フレームにまとめて描く
-const queueTable = () => {
-  if (!tableOpen || tableQueued) return;
-  tableQueued = true;
-  requestAnimationFrame(() => { tableQueued = false; renderTable(); });
-};
-const tableSync = { id: 'tableSync', afterUpdate: queueTable };
-
-export function toggleTable() {
-  tableOpen = !tableOpen;
-  $('chart-table').hidden = !tableOpen;
-  $('table-toggle').setAttribute('aria-expanded', String(tableOpen));
-  $('table-toggle').textContent = tableOpen ? '表を閉じる' : '表で見る';
-  renderTable();
 }
 
 // チャート用データのメモリ内キャッシュ（URL ごと）。移動平均などの切り替えやテーマ変更では取り直さない。
@@ -277,58 +210,6 @@ async function loadSingle(req) {
     <span>高値: <b>${fmt(Math.max(...vals), digits)}</b></span>
     <span>安値: <b>${fmt(Math.min(...vals), digits)}</b></span>
     <span>期間変化: <b class="${cls}">${sign}${fmt(chg, digits)}（${sign}${fmt(pct)}%）</b></span>${maInfo}`;
-}
-
-/* ---------- 比較チャートの通貨 ---------- */
-// 線の色：主要通貨は決まった色、その他の通貨は、選ばれた主要通貨が使っていない色を順に割り当てる。
-// 同時に選べるのは COMPARE_MAX（= 色の数）までなので、色は重ならない
-const PALETTE = CURRENCIES.map(c => c.color);
-export function compareColors(codes) {
-  const out = {};
-  codes.forEach(c => { const m = CURRENCIES.find(x => x.code === c); if (m) out[c] = m.color; });
-  const free = PALETTE.filter(p => !Object.values(out).includes(p));
-  codes.forEach(c => { if (!out[c]) out[c] = free.shift() ?? PALETTE[0]; });
-  return out;
-}
-
-// 選択欄：主要通貨は常に並べ、その他の通貨はレート取得後に「その他の通貨」の中に作る（通貨名の取得後も作り直す）
-export function buildComparePicks() {
-  const majors = CURRENCIES.map(c => c.code);
-  const others = state.rates ? Object.keys(state.rates.last).filter(c => c !== 'JPY' && !majors.includes(c)).sort() : [];
-  const box = c => `<label class="toggle" title="${esc(curName(c))}"><input type="checkbox" value="${esc(c)}"><span class="sw"></span>${esc(c)}</label>`;
-  keepFocus($('compare-main'), () => { $('compare-main').innerHTML = majors.map(box).join(''); });
-  keepFocus($('compare-more'), () => { $('compare-more').innerHTML = others.map(box).join(''); });
-  $('compare-more-wrap').hidden = !others.length;
-  // 選択中のその他の通貨があれば開いておく
-  if (state.compare.some(c => others.includes(c))) $('compare-more-wrap').open = true;
-  syncComparePicks();
-}
-
-// チェック・色見本・上限に達したときの無効化を、state.compare に合わせる
-export function syncComparePicks() {
-  const colors = compareColors(state.compare);
-  const full = state.compare.length >= COMPARE_MAX;
-  /** @type {NodeListOf<HTMLInputElement>} */ (document.querySelectorAll('#compare-picks input')).forEach(i => {
-    i.checked = state.compare.includes(i.value);
-    i.disabled = full && !i.checked;
-    // CSP で style 属性は使えないので、色は JS で付ける。主要通貨は選んでいなくても決まった色を見せる
-    const fixed = CURRENCIES.find(c => c.code === i.value)?.color;
-    /** @type {HTMLElement} */ (i.nextElementSibling).style.background = colors[i.value] || fixed || 'transparent';
-  });
-  $('compare-note').textContent = full ? `同時に選べるのは ${COMPARE_MAX} 通貨までです` : '';
-}
-
-export function initComparePicks() {
-  buildComparePicks();
-  $('compare-picks').onchange = () => {
-    const inputs = [.../** @type {NodeListOf<HTMLInputElement>} */ (document.querySelectorAll('#compare-picks input'))];
-    // レート取得前でまだ選択欄にない通貨（保存値・URL の値）は残す
-    const notShown = state.compare.filter(c => !inputs.some(i => i.value === c));
-    state.compare = [...inputs.filter(i => i.checked).map(i => i.value), ...notShown].slice(0, COMPARE_MAX);
-    store.set('compare', state.compare);
-    syncComparePicks();
-    loadChart();
-  };
 }
 
 async function loadCompare(req) {
