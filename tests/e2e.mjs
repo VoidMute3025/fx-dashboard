@@ -61,9 +61,16 @@ await context.route('https://api.rss2json.com/**', route => {
   return route.fulfill({ json: NEWS, headers: { 'access-control-allow-origin': '*' } });
 });
 
+// fn() が真になるまで待つ（タイムアウトしても例外にはせず、呼び出し側の判定に任せる）
+async function waitUntil(fn, timeout = 5000) {
+  const end = Date.now() + timeout;
+  while (!(await fn()) && Date.now() < end) await new Promise(r => setTimeout(r, 50));
+}
+
 const errors = [];
 // setup: 読み込み前にページだけの準備（API の置き換えなど）。netErrorsOk: 通信失敗のコンソール表示を許す
-async function open(hash = '', { setup, netErrorsOk = false } = {}) {
+// fresh: 取得したレートで描き直されるまで待つ（2 ページ目以降は前回の保存分 fx:rates が先に表示されるため）
+async function open(hash = '', { setup, netErrorsOk = false, fresh = true } = {}) {
   const page = await context.newPage();
   page.on('console', m => {
     if (m.type() !== 'error') return;
@@ -75,6 +82,7 @@ async function open(hash = '', { setup, netErrorsOk = false } = {}) {
   if (setup) await setup(page);
   await page.goto(URL_ + hash);
   await page.locator('#rate-grid .rate').first().waitFor();
+  if (fresh) await page.locator('#rates-stamp', { hasText: '最終取得' }).waitFor();
   return page;
 }
 
@@ -129,7 +137,7 @@ try {
   const newsToggle = page.locator('section[data-sec="news"] .sec-toggle');
   let before = newsRequests;
   await page.clock.fastForward('06:00');
-  await page.waitForTimeout(500);
+  await waitUntil(() => newsRequests > before);
   check('開いているニュースは 5 分後に自動更新', newsRequests > before, `${before} → ${newsRequests}`);
 
   await newsToggle.click(); // たたむ
@@ -139,7 +147,7 @@ try {
   check('たたんだニュースは自動更新しない', newsRequests === before, `${before} → ${newsRequests}`);
 
   await newsToggle.click(); // 開く → 期限切れなのですぐ取る
-  await page.waitForTimeout(500);
+  await waitUntil(() => newsRequests > before);
   check('ニュースを開くと期限切れ分をすぐ取る', newsRequests > before, `${before} → ${newsRequests}`);
   await page.close();
 
@@ -183,17 +191,14 @@ try {
     delete body.rates[dates.at(-2)].CAD; // 前の営業日だけ CAD がない
     return route.fulfill({ json: body, headers: { 'access-control-allow-origin': '*' } });
   }) });
-  // 先に保存分（fx:rates）が表示されるので、取得したデータで描き直されるのを待つ
-  const cadChgEl = page4.locator('#rate-grid .rate[data-key="CAD/JPY"] .chg');
-  await cadChgEl.filter({ hasText: '前日比なし' }).waitFor({ timeout: 5000 }).catch(() => {});
-  const cadChg = await cadChgEl.textContent();
+  const cadChg = await page4.locator('#rate-grid .rate[data-key="CAD/JPY"] .chg').textContent();
   check('前日のレートがない通貨は「前日比なし」', cadChg === '前日比なし', cadChg);
   check('NaN を表示しない', !(await page4.locator('#rate-grid').textContent()).includes('NaN'));
   await page4.close();
 
   /* ---------- 7. 取得できないときは前回の保存分を表示 ---------- */
   // ここまでのページで fx:rates が保存されている（同じ context なので localStorage を共有）
-  const page5 = await open('', { netErrorsOk: true,
+  const page5 = await open('', { netErrorsOk: true, fresh: false,
     setup: p => p.route('https://api.frankfurter.dev/v1/*..*', route => route.fulfill({ status: 503 })) });
   const stamp5 = await page5.locator('#rates-stamp').textContent();
   check('保存分のレートカードが 8 枚', await page5.locator('#rate-grid .rate').count() === 8);
