@@ -68,13 +68,19 @@ function showSavedRates() {
   $('rates-stamp').textContent = savedStamp();
 }
 
+// 取得が重なったとき（手動の更新・自動更新・オンライン復帰）、後から届いた古い応答で
+// 表示を上書きしたり、成功のあとに「更新失敗」を出したりしないよう、依頼ごとに番号を振る
+let ratesReq = 0;
+
 // チャートのキャッシュは消さない（取り直すときは呼び出し側＝main.js の reloadRates が消す）
 export async function loadRates() {
+  const req = ++ratesReq;
   const grid = $('rate-grid');
   showSavedRates();
   try {
     // 直近 2 営業日を全通貨まとめて base=JPY で取得（SW のバックグラウンド確認と同じ処理）
     const rates = await globalThis.fxAlertCore.fetchLatestRates(API);
+    if (req !== ratesReq) return; // 後から始めた取得がある
     state.ratesSaved = false;
     showRates(rates);
     checkAlerts();
@@ -83,6 +89,7 @@ export async function loadRates() {
     store.set('rates', { at: state.last.rates, rates });
     $('rates-stamp').textContent = `最終取得 ${hhmm(state.last.rates)}`;
   } catch (e) {
+    if (req !== ratesReq) return;
     // 既に表示中のレートがあれば残し、取得時刻の横にエラーだけ出す
     if (grid.querySelector('.rate')) {
       const stamp = state.last.rates ? `最終取得 ${hhmm(state.last.rates)}` : savedStamp();

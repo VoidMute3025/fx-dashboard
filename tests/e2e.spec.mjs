@@ -198,6 +198,47 @@ test('前の営業日にない通貨は前日比を出さない', async ({ page 
   await expect(page.locator('#rate-grid'), 'NaN を表示しない').not.toContainText('NaN');
 });
 
+// レート一覧の取得（base=JPY の期間指定。チャートの取得は symbols 付きなので含まない）を置き換える。
+// 2 回目（1 回目の更新ボタン）だけ遅らせて slow(body) の結果を返す。戻り値は、その応答を返し終えたら解決する
+function delaySecondRatesFetch(page, slow) {
+  let n = 0, done;
+  const slowDone = new Promise(r => { done = r; });
+  const isRatesFetch = u => u.hostname === 'api.frankfurter.dev' && u.pathname.endsWith('..') && !u.searchParams.has('symbols');
+  return { slowDone, setup: p => p.route(isRatesFetch, async route => {
+    const body = frankfurter(new URL(route.request().url()));
+    if (++n !== 2) return route.fulfill({ json: body, headers: CORS });
+    await new Promise(r => setTimeout(r, 1500));
+    await route.fulfill(slow(body));
+    done();
+  }) };
+}
+
+// 更新ボタンを 2 回続けて押し、2 回目の結果が出たあとで、遅れていた 1 回目の応答が届くのを待つ
+async function reloadTwiceAndWaitSlow(page, slowDone) {
+  await page.click('#reload-rates'); // 遅れる取得
+  await page.click('#reload-rates'); // すぐ返る取得
+  await expect(page.locator('#asof')).toContainText(LAST_DATE);
+  await slowDone;
+  await page.waitForTimeout(300); // 届いた応答が処理されるのを待つ（何も起きないことを確かめるので、一定時間）
+}
+
+test('遅れて届いた古いレートで上書きしない', async ({ page }) => {
+  const { slowDone, setup } = delaySecondRatesFetch(page, body => {
+    delete body.rates[LAST_DATE]; // 1 日古いデータ（基準日が前の営業日になる）
+    return { json: body, headers: CORS };
+  });
+  await open(page, '', { setup });
+  await reloadTwiceAndWaitSlow(page, slowDone);
+  await expect(page.locator('#asof'), '基準日は新しい取得のまま').toContainText(LAST_DATE);
+});
+
+test('新しい取得のあとで古い取得が失敗しても「更新失敗」と表示しない', async ({ page }) => {
+  const { slowDone, setup } = delaySecondRatesFetch(page, () => ({ status: 503, headers: CORS }));
+  await open(page, '', { setup, netErrorsOk: true });
+  await reloadTwiceAndWaitSlow(page, slowDone);
+  await expect(page.locator('#rates-stamp'), '取得時刻の欄に失敗を出さない').not.toContainText('更新失敗');
+});
+
 test('取得できないときは前回の保存分を表示', async ({ page, context }) => {
   await open(page); // 取得したレートを fx:rates に保存させる
   await page.close();
