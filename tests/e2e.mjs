@@ -183,7 +183,10 @@ try {
     delete body.rates[dates.at(-2)].CAD; // 前の営業日だけ CAD がない
     return route.fulfill({ json: body, headers: { 'access-control-allow-origin': '*' } });
   }) });
-  const cadChg = await page4.locator('#rate-grid .rate[data-key="CAD/JPY"] .chg').textContent();
+  // 先に保存分（fx:rates）が表示されるので、取得したデータで描き直されるのを待つ
+  const cadChgEl = page4.locator('#rate-grid .rate[data-key="CAD/JPY"] .chg');
+  await cadChgEl.filter({ hasText: '前日比なし' }).waitFor({ timeout: 5000 }).catch(() => {});
+  const cadChg = await cadChgEl.textContent();
   check('前日のレートがない通貨は「前日比なし」', cadChg === '前日比なし', cadChg);
   check('NaN を表示しない', !(await page4.locator('#rate-grid').textContent()).includes('NaN'));
   await page4.close();
