@@ -47,6 +47,7 @@ export const NEWS_TIMEOUT = 8000; // 取得元 1 つあたりの待ち時間
 export const NEWS_HEDGE = 3000;   // この時間で返事がなければ、待ったまま次の取得元も試し始める
 export const FX_WORDS = /為替|円安|円高|円相場|ドル|ユーロ|ポンド|元安|元高|ウォン|日銀|介入|FRB|ECB|利上げ|利下げ|金利|NY円/;
 // 通貨での絞り込み（見出しと概要にこの語が含まれる記事だけ表示）
+/** @type {Record<string, RegExp>} */
 export const CUR_WORDS = {
   USD: /(?<![豪ダZ港湾ル])ドル|米国|米[経金雇物C]|米中|日米|FRB|FOMC|パウエル|USD/i,
   EUR: /ユーロ|ECB|欧州|ラガルド|EUR/i,

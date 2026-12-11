@@ -23,7 +23,7 @@ const reloadRates = () => { chartCache.clear(); loadRates(); loadChart(); };
 // 30秒ごとに期限切れかを確認し、タブが非表示の間は何もしない。
 // ニュースは欄を折りたたんでいる間は取りに行かない（開いたときに期限切れなら取る）。
 // レートは ECB が新しい基準日を出しうる時間になるまで取りに行かない（schedule.js）
-const isCollapsed = sec => !!document.querySelector(`section[data-sec="${sec}"].collapsed`);
+const isCollapsed = (/** @type {string} */ sec) => !!document.querySelector(`section[data-sec="${sec}"].collapsed`);
 function autoTick() {
   if (!state.auto || document.hidden) return;
   const now = Date.now();
@@ -64,10 +64,10 @@ initPwa({ onOnline: () => { reloadRates(); loadNews(); } });
 {
   const sections = [.../** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('section[data-sec]'))];
   const collapsed = new Set(store.get('collapsed', []));
-  const apply = sec => {
+  const apply = (/** @type {HTMLElement} */ sec) => {
     const isCol = collapsed.has(sec.dataset.sec);
     sec.classList.toggle('collapsed', isCol);
-    const btn = sec.querySelector('.sec-toggle');
+    const btn = /** @type {HTMLElement} */ (sec.querySelector('.sec-toggle')); // どの欄にもある
     btn.setAttribute('aria-expanded', String(!isCol));
     // たたんでいる間に描き直したチャートは大きさ 0 になっているので、開いたら合わせ直す
     if (!isCol && sec.dataset.sec === 'chart' && chart) requestAnimationFrame(() => chart?.resize());
@@ -93,13 +93,13 @@ buildPairSelect();
 buildNewsSelect(NEWS_PRESETS[0][1]);
 renderNewsCurChips();
 $('news-kw-add').onclick = saveKeyword;
-$('news-kw').onkeydown = e => { if (e.key === 'Enter') saveKeyword(); };
+$('news-kw').onkeydown = (/** @type {KeyboardEvent} */ e) => { if (e.key === 'Enter') saveKeyword(); };
 $('news-kw-del').onclick = deleteKeyword;
 // 左クリック・中クリックで開いた記事を既読に
-['click', 'auxclick'].forEach(t => $('news').addEventListener(t, e => {
-  const a = e.target.closest('a');
+['click', 'auxclick'].forEach(t => $('news').addEventListener(t, (/** @type {MouseEvent} */ e) => {
+  const a = /** @type {Element} */ (e.target).closest('a');
   if (!a) return;
-  markRead(a.getAttribute('href'));
+  markRead(/** @type {string} */ (a.getAttribute('href'))); // 記事のリンクには必ず href がある
   a.closest('li')?.classList.add('read');
 }));
 $('reload-news').onclick = loadNews;
@@ -108,7 +108,7 @@ $('news-q').onchange = () => { syncKeywordDelete(); writeHash(); loadNews(); };
 /* ---------- データ管理 ---------- */
 $('export-settings').onclick = exportSettings;
 $('import-settings').onclick = () => $('import-file').click();
-$('import-file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importSettings(f); };
+$('import-file').onchange = (/** @type {InputEvt} */ e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) importSettings(f); };
 
 /* ---------- アラート ---------- */
 $('alert-type').onchange = () => { syncAlertForm(); prefillAlertTarget(); };
@@ -118,7 +118,7 @@ renderHistory();
 $('alert-pair').onchange = () => { if ($('alert-type').value !== 'pct') prefillAlertTarget(); };
 $('alert-op').onchange = () => $('alert-msg').textContent = '';
 $('alert-add').onclick = addAlert;
-$('alert-target').onkeydown = e => { if (e.key === 'Enter') addAlert(); else if (e.key === 'Escape') cancelEdit(); };
+$('alert-target').onkeydown = (/** @type {KeyboardEvent} */ e) => { if (e.key === 'Enter') addAlert(); else if (e.key === 'Escape') cancelEdit(); };
 $('alert-cancel').onclick = cancelEdit;
 initNotifyPrefs();
 $('alert-banner-close').onclick = () => { $('alert-banner').hidden = true; $('alert-banner-list').innerHTML = ''; };
@@ -132,20 +132,21 @@ renderAlerts();
 $('watch-add').onclick = addWatch;
 ['watch-base', 'watch-quote'].forEach(id => $(id).onchange = () => $('watch-msg').textContent = '');
 // 英語の通貨名（日本語名がない通貨用）。失敗してもコード表示で動く
-getJSON(`${API}/currencies`).then(n => {
+getJSON(`${API}/currencies`).then((/** @type {Record<string, string>} */ n) => {
   Object.assign(apiNames, n);
   // レート取得が先に終わっていたら、名前付きで作り直す
   if (state.rates) { fillWatchSelects(true); renderWatch(); buildPairSelect(); fillConvSelects(); buildComparePicks(); }
 }).catch(() => {});
 
 /* ---------- チャート ---------- */
-$('pair').onchange = e => { state.pair = e.target.value; syncUI(); loadChart(); };
+/** @typedef {{ target: HTMLInputElement }} InputEvt 入力欄・選択欄の change（target だけ使う） */
+$('pair').onchange = (/** @type {InputEvt} */ e) => { state.pair = e.target.value; syncUI(); loadChart(); };
 $('periods').innerHTML = PERIODS.map(([l, d]) => `<button class="btn" data-days="${d}">${l}</button>`).join('');
 /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('#periods .btn')).forEach(b => b.onclick = () => { state.days = Number(b.dataset.days); syncUI(); loadChart(); });
 /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('#modes .btn')).forEach(b => b.onclick = () => { state.mode = /** @type {string} */ (b.dataset.mode); syncUI(); loadChart(); });
-$('ma').onchange = e => { state.ma = e.target.checked; store.set('ma', state.ma); loadChart(); };
-$('bb').onchange = e => { state.bb = e.target.checked; store.set('bb', state.bb); loadChart(); };
-$('rsi').onchange = e => { state.rsi = e.target.checked; store.set('rsi', state.rsi); loadChart(); };
+$('ma').onchange = (/** @type {InputEvt} */ e) => { state.ma = e.target.checked; store.set('ma', state.ma); loadChart(); };
+$('bb').onchange = (/** @type {InputEvt} */ e) => { state.bb = e.target.checked; store.set('bb', state.bb); loadChart(); };
+$('rsi').onchange = (/** @type {InputEvt} */ e) => { state.rsi = e.target.checked; store.set('rsi', state.rsi); loadChart(); };
 $('zoom-reset').onclick = resetZoom;
 $('table-toggle').onclick = toggleTable;
 $('csv').onclick = () => { const c = buildCsv(); if (c) download(c.text, c.name, 'text/csv'); };
@@ -154,7 +155,7 @@ initComparePicks(loadChart); // 比較する通貨（その他の通貨はレー
 /* ---------- 換算・自動更新・手動更新 ---------- */
 initConverter();
 $('auto').checked = state.auto;
-$('auto').onchange = e => { state.auto = e.target.checked; store.set('auto', state.auto); autoTick(); };
+$('auto').onchange = (/** @type {InputEvt} */ e) => { state.auto = e.target.checked; store.set('auto', state.auto); autoTick(); };
 $('reload-rates').onclick = reloadRates;
 
 /* ---------- URL の # 以降 ---------- */

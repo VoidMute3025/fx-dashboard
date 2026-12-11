@@ -5,23 +5,25 @@ import { newsSources, parseFeed, newsSourceNote } from './news-utils.js';
 import { state, curName } from './state.js';
 import { writeHash } from './hash.js';
 
+/** @type {NewsItem[]} */
 let newsItems = [];
 
 // 通貨で絞り込むチップ：すべて・主要通貨を並べ、その他の通貨は「その他」の中にまとめる
 const MAJOR_CODES = CURRENCIES.map(c => c.code);
 export function renderNewsCurChips() {
-  const chip = c => `<button class="chip${state.newsCur === c ? ' active' : ''}" data-cur="${c}" aria-pressed="${state.newsCur === c}"`
+  const chip = (/** @type {string} */ c) => `<button class="chip${state.newsCur === c ? ' active' : ''}" data-cur="${c}" aria-pressed="${state.newsCur === c}"`
     + `${c === 'all' ? '' : ` title="${esc(curName(c))}"`}>${c === 'all' ? 'すべて' : c}</button>`;
   const others = Object.keys(CUR_WORDS).filter(c => !MAJOR_CODES.includes(c));
   const open = others.includes(state.newsCur) || $('news-cur-more')?.open; // 選択中か、開いていたら開いたまま
   $('news-cur').innerHTML = ['all', ...MAJOR_CODES.filter(c => c in CUR_WORDS)].map(chip).join('')
     + `<details class="news-cur-more" id="news-cur-more"${open ? ' open' : ''}><summary class="chip">その他</summary><div class="chips">${others.map(chip).join('')}</div></details>`;
-  $('news-cur').querySelectorAll('.chip').forEach(b => b.onclick = () => {
+  $('news-cur').querySelectorAll('.chip').forEach((/** @type {HTMLElement} */ b) => b.onclick = () => {
     state.newsCur = b.dataset.cur; store.set('newsCur', state.newsCur);
     renderNewsCurChips(); renderNews(newsItems);
   });
 }
 
+/** @param {NewsItem[]} items */
 function renderNews(items) {
   newsItems = items;
   const re = CUR_WORDS[state.newsCur];
@@ -46,10 +48,15 @@ function renderNews(items) {
 
 // 戻り値: { items, source, filtered }（parseFeed を参照）
 // 上の取得元から順に試す。失敗したらすぐ次へ、遅いときは NEWS_HEDGE 後に次も並行して試し、先に取れたものを使う
+/** @param {string} q @returns {Promise<NewsResult>} */
 function fetchNews(q) {
-  const srcs = newsSources(q), errors = [];
+  const srcs = newsSources(q);
+  /** @type {string[]} */
+  const errors = [];
   return new Promise((resolve, reject) => {
-    let next = 0, running = 0, done = false, timer;
+    let next = 0, running = 0, done = false;
+    /** @type {ReturnType<typeof setTimeout> | undefined} */
+    let timer;
     const startNext = () => {
       clearTimeout(timer);
       if (done || next >= srcs.length) return;
@@ -72,11 +79,13 @@ function fetchNews(q) {
 }
 
 // 取得元 1 つから記事を取る（取れなければ例外）
+/** @param {NewsSource} src @returns {Promise<NewsResult>} */
 async function fetchNewsFrom(src) {
   const j = await getJSON(`https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(src.feed)}`, NEWS_TIMEOUT);
   return parseFeed(j, src);
 }
 
+/** @param {string} text */
 function showNewsNotice(text) {
   const notice = $('news-notice');
   notice.textContent = text + ' ';
@@ -90,6 +99,7 @@ function showNewsNotice(text) {
 
 // ニュースのキャッシュ（fx:news:<検索語>）は、定番・保存したキーワード・今表示中の語の分だけ残す。
 // 削除したキーワードや URL で一度だけ開いた語の分がたまり続けないように
+/** @param {string} current */
 function pruneNewsCache(current) {
   const keep = new Set([...NEWS_PRESETS.map(x => x[1]), ...state.newsSaved, current].map(q => 'fx:news:' + q));
   try {
@@ -134,12 +144,13 @@ export async function loadNews() {
 }
 
 /* ---------- 検索キーワード（定番 + 保存したもの） ---------- */
+/** @param {string} [selected] 選ぶ検索語（省くと今の選択のまま） */
 export function buildNewsSelect(selected) {
   const sel = $('news-q');
   const cur = selected ?? sel.value ?? NEWS_PRESETS[0][1];
   let html = NEWS_PRESETS.map(([, q, l]) => `<option value="${esc(q)}">${esc(l)}</option>`).join('');
   if (state.newsSaved.length) {
-    html += `<optgroup label="保存したキーワード">${state.newsSaved.map(q => `<option value="${esc(q)}">${esc(q)}</option>`).join('')}</optgroup>`;
+    html += `<optgroup label="保存したキーワード">${state.newsSaved.map((/** @type {string} */ q) => `<option value="${esc(q)}">${esc(q)}</option>`).join('')}</optgroup>`;
   }
   // URL で指定された未保存のキーワードは、その場だけ選択肢に加える
   if (cur && !NEWS_PRESETS.some(x => x[1] === cur) && !state.newsSaved.includes(cur)) {
@@ -165,13 +176,14 @@ export function saveKeyword() {
 
 export function deleteKeyword() {
   const q = $('news-q').value;
-  state.newsSaved = state.newsSaved.filter(x => x !== q);
+  state.newsSaved = state.newsSaved.filter((/** @type {string} */ x) => x !== q);
   store.set('newsSaved', state.newsSaved);
   buildNewsSelect(NEWS_PRESETS[0][1]); writeHash(); loadNews();
 }
 
 // 開いた記事を既読にする（新しいものから MAX_READ 件を記憶）
+/** @param {string} url */
 export function markRead(url) {
-  state.newsRead = [url, ...state.newsRead.filter(u => u !== url)].slice(0, MAX_READ);
+  state.newsRead = [url, ...state.newsRead.filter((/** @type {string} */ u) => u !== url)].slice(0, MAX_READ);
   store.set('newsRead', state.newsRead);
 }

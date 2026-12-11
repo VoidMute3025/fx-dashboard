@@ -10,7 +10,18 @@ import { $, parseAmount } from './util.js';
 import { state } from './state.js';
 import { buildNewsSelect } from './news.js';
 
+/** 換算の値（URL に書いてある項目だけ） @typedef {{ amount?: number, from?: string, to?: string }} ConvHash */
+/**
+ * parseHash の戻り値。pair・days・compare は URL に正しい値があるときだけ入る
+ * @typedef {{ mode: string, pair?: string, days?: number, compare?: string[],
+ *   ma: boolean, bb: boolean, rsi: boolean, newsQ: string, conv: ConvHash }} HashState
+ */
+
 // 状態（と表示中のニュースの検索語、換算の { amount, from, to }）から # 以降を作る
+/**
+ * @param {{ mode: string, compare: string[], pair: string, days: number, ma: boolean, bb: boolean, rsi: boolean }} s
+ * @param {string} newsQ @param {ConvHash} [conv]
+ */
 export function hashFor(s, newsQ, conv) {
   const p = new URLSearchParams();
   if (s.mode === 'compare') { p.set('mode', 'compare'); p.set('c', s.compare.join(',')); }
@@ -31,9 +42,11 @@ export function hashFor(s, newsQ, conv) {
 }
 
 // # 以降を読み、状態に入れる値とニュースの検索語を返す。不正な値は無視する
+/** @param {string} hash */
 export function parseHash(hash) {
   const p = new URLSearchParams(hash.replace(/^#/, ''));
-  const out = { mode: p.get('mode') === 'compare' ? 'compare' : 'single' };
+  // 残りの必須の項目（ma・bb・rsi・newsQ・conv）は下で必ず入れる
+  const out = /** @type {HashState} */ ({ mode: p.get('mode') === 'compare' ? 'compare' : 'single' });
   const pair = (p.get('pair') || '').toUpperCase();
   if (/^[A-Z]{6}$/.test(pair) && pair.slice(0, 3) !== pair.slice(3)) out.pair = `${pair.slice(0, 3)}/${pair.slice(3)}`;
   const per = PERIODS.find(([l]) => l === (p.get('p') || '').toUpperCase());

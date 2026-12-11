@@ -5,6 +5,7 @@ import { convSave } from './rates.js';
 
 export function exportSettings() {
   convSave.flush(); // 入力直後の換算の金額も書き出す
+  /** @type {Record<string, any>} */
   const settings = {};
   Object.keys(SETTINGS).forEach(k => { const v = store.get(k, undefined); if (v !== undefined) settings[k] = v; });
   const out = { app: 'fx-dashboard', version: 1, exportedAt: new Date().toISOString(), settings };
@@ -12,6 +13,7 @@ export function exportSettings() {
   $('data-msg').textContent = `${Object.keys(settings).length} 項目を書き出しました。`;
 }
 
+/** @param {File} file */
 export async function importSettings(file) {
   const msg = $('data-msg');
   try {

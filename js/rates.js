@@ -11,6 +11,7 @@ import { fillWatchSelects, renderWatch } from './watch.js';
 import { checkAlerts, renderAlerts, prefillAlertTarget, markCards } from './alerts.js';
 
 /* ---------- レート一覧 ---------- */
+/** @param {Pair} p @param {string} title */
 export function rateCardBody(p, title) {
   const now = cross(p, 'last'), before = cross(p, 'prev');
   if (isNaN(now)) return `<div class="pair">${esc(title)}</div><div class="val">—</div><div class="chg">レートなし</div>`;
@@ -26,6 +27,7 @@ export function rateCardBody(p, title) {
     <div class="chg ${cls}">${sign}${fmt(diff, dg)}（${sign}${fmt(pct)}%）</div>`;
 }
 
+/** @param {string} key 通貨ペア（例: USD/JPY） */
 export function selectPair(key) {
   state.pair = key; state.mode = 'single'; $('pair').value = key; syncUI(); loadChart();
 }
@@ -38,11 +40,12 @@ function renderRateGrid() {
       return `<button class="rate" data-key="${p.key}">${rateCardBody(p, `${pairLabel(p)}・${c.name}`)}</button>`;
     }).join('');
   });
-  grid.querySelectorAll('.rate').forEach(b => b.onclick = () => selectPair(b.dataset.key));
+  grid.querySelectorAll('.rate').forEach((/** @type {HTMLElement} */ b) => b.onclick = () => selectPair(/** @type {string} */ (b.dataset.key)));
   markCards();
 }
 
 // レート（{ date, last, prev }）を画面の各欄に反映する。アラートの判定は呼び出し側で行う
+/** @param {LatestRates} rates */
 function showRates(rates) {
   state.rates = rates;
   $('asof').textContent = `レート基準日: ${rates.date}（ECB 参照レート）`;
@@ -106,13 +109,14 @@ export async function loadRates() {
 
 /* ---------- 通貨換算 ---------- */
 const MAJOR = CONV_CODES.map(c => c.code);
-const convOption = c => `<option value="${esc(c)}">${esc(c)}（${esc(curName(c))}）</option>`;
+const convOption = (/** @type {string} */ c) => `<option value="${esc(c)}">${esc(c)}（${esc(curName(c))}）</option>`;
+/** @param {number} v @param {string} code */
 const fmtMoney = (v, code) => {
   const d = currencyDigits(code);
   return v.toLocaleString('ja-JP', { maximumFractionDigits: d, minimumFractionDigits: d });
 };
 // 1 単位あたりのレート表示用：小さい値は桁を増やす
-const fmtRate = v => v.toLocaleString('ja-JP', { maximumSignificantDigits: 6, minimumSignificantDigits: 4 });
+const fmtRate = (/** @type {number} */ v) => v.toLocaleString('ja-JP', { maximumSignificantDigits: 6, minimumSignificantDigits: 4 });
 
 // 入力欄の保存と URL への反映は、打ち終わってから 1 回だけ行う（1 文字ごとに localStorage や履歴に書かない）。
 // 保存前にページを閉じても失わないよう、pagehide でも書く
@@ -149,6 +153,7 @@ export function renderConverter() {
     $('conv-rate').textContent = ''; $('conv-all').innerHTML = '';
     return;
   }
+  /** @param {number} v @param {string} a 換算元 @param {string} b 換算先 */
   const conv = (v, a, b) => v * yen[a] / yen[b];
   $('conv-result').textContent = `${fmtMoney(amount, from)} ${from} = ${fmtMoney(conv(amount, from, to), to)} ${to}`;
   $('conv-copy').disabled = false;
@@ -166,6 +171,7 @@ export function renderConverter() {
 // 通貨の選択欄（換算・ウォッチリストの追加フォームで共通）を、取得できた全通貨で作り直す。
 // 「主要通貨」（CONV_CODES の順）と「その他」（アルファベット順）に分ける。
 // 選択中の通貨がレートになければ defaults に戻す
+/** @param {string[]} ids 選択欄の id @param {string[]} defaults 各欄の既定の通貨 */
 export function fillCurrencySelects(ids, defaults) {
   if (!state.rates) return;
   const codes = Object.keys(state.rates.last);
@@ -186,16 +192,16 @@ export function fillConvSelects() {
 
 /* ---------- 一覧に出す通貨 ---------- */
 // 並びは主要通貨（CONV_CODES の順）→ その他（アルファベット順）。選んだ順にはしない
-const sortCodes = codes => [...MAJOR.filter(c => codes.includes(c)), ...codes.filter(c => !MAJOR.includes(c)).sort()];
+const sortCodes = (/** @type {string[]} */ codes) => [...MAJOR.filter(c => codes.includes(c)), ...codes.filter(c => !MAJOR.includes(c)).sort()];
 const savedList = store.get('convList', MAJOR);
-let convList = sortCodes(Array.isArray(savedList) ? savedList.filter(c => typeof c === 'string') : MAJOR);
-const saveConvList = list => { convList = sortCodes(list); store.set('convList', convList); };
+let convList = sortCodes(Array.isArray(savedList) ? savedList.filter((/** @type {unknown} */ c) => typeof c === 'string') : MAJOR);
+const saveConvList = (/** @type {string[]} */ list) => { convList = sortCodes(list); store.set('convList', convList); };
 
 function fillConvPick() {
   if (!state.rates) return;
   const codes = Object.keys(state.rates.last);
-  const box = c => `<label class="toggle" title="${esc(curName(c))}"><input type="checkbox" value="${esc(c)}"${convList.includes(c) ? ' checked' : ''}>${esc(c)}</label>`;
-  const group = (label, list) => list.length ? `<div class="conv-pick-group"><b>${label}</b>${list.map(box).join('')}</div>` : '';
+  const box = (/** @type {string} */ c) => `<label class="toggle" title="${esc(curName(c))}"><input type="checkbox" value="${esc(c)}"${convList.includes(c) ? ' checked' : ''}>${esc(c)}</label>`;
+  const group = (/** @type {string} */ label, /** @type {string[]} */ list) => list.length ? `<div class="conv-pick-group"><b>${label}</b>${list.map(box).join('')}</div>` : '';
   keepFocus($('conv-pick'), () => {
     $('conv-pick').innerHTML = group('主要通貨', MAJOR.filter(c => codes.includes(c)))
       + group('その他', codes.filter(c => !MAJOR.includes(c)).sort());
@@ -204,6 +210,7 @@ function fillConvPick() {
 
 // 金額と通貨を入れて表示する（保存はしない）。レート取得前は主要通貨の選択肢しかないので、
 // 主要通貨以外でも選択が消えないよう、その場だけ足す（取得後に fillConvSelects で作り直す）
+/** @param {string} amount 入力欄に入れる金額の文字列 @param {string} from @param {string} to */
 function putConverter(amount, from, to) {
   if (!state.rates) {
     const opts = [...new Set([...MAJOR, from, to])].map(convOption).join('');
@@ -215,6 +222,7 @@ function putConverter(amount, from, to) {
 }
 
 // URL（# 以降）にある項目だけを表示する。その場の表示だけで、保存済みの設定は変えない
+/** @param {import('./hash.js').ConvHash} conv */
 export function setConverterFromUrl({ amount, from, to }) {
   if (amount === undefined && from === undefined) return;
   convSave.cancel();
@@ -265,6 +273,7 @@ async function copyConvResult() {
 }
 
 // 旧来の方法：見えないテキスト欄を選択して copy コマンドを送る
+/** @param {string} text */
 function copyByCommand(text) {
   const ta = Object.assign(document.createElement('textarea'), { value: text, readOnly: true });
   ta.className = 'offscreen';

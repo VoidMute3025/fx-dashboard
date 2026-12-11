@@ -31,6 +31,7 @@ export function syncUI() {
 // マウス（指）を合わせた日に縦線を引く
 const crosshair = {
   id: 'crosshair',
+  /** @param {any} c Chart.js のチャート */
   afterDatasetsDraw(c) {
     const act = c.tooltip?.getActiveElements?.();
     if (!act?.length) return;
@@ -45,19 +46,26 @@ const crosshair = {
 };
 
 // 画面読み上げ用の名前（中身の数値は aria-describedby で #stats を読ませる）
-const setChartLabel = text => $('chart').setAttribute('aria-label', text);
+const setChartLabel = (/** @type {string} */ text) => $('chart').setAttribute('aria-label', text);
 const periodLabel = () => PERIODS.find(([, d]) => d === state.days)?.[0] ?? `${state.days}日`;
 
 const hasZoom =!!(window.Chart && Chart.registry.plugins.get('zoom'));
 export const syncZoomBtn = () => { $('zoom-reset').disabled = !(chart && hasZoom && chart.isZoomedOrPanned()); };
 export const resetZoom = () => { chart?.resetZoom(); syncZoomBtn(); };
 
+/**
+ * @param {string[]} labels
+ * @param {any[]} datasets Chart.js のデータセット
+ * @param {{ yFmt: (v: number) => string, tooltipLabel: (c: any) => string | null, legend: boolean, withRsi?: boolean }} opts
+ */
 function drawChart(labels, datasets, { yFmt, tooltipLabel, legend, withRsi = false }) {
   const muted = cssVar('--muted'), line = cssVar('--line');
   if (chart) chart.destroy();
   $('chart-wrap').classList.toggle('tall', withRsi);
   const x = { ticks: { color: muted, maxTicksLimit: 8, maxRotation: 0 }, grid: { display: false } };
   const y = { ticks: { color: muted, callback: yFmt }, grid: { color: line } };
+  // 軸とプラグインの設定は Chart.js にそのまま渡す（型定義がないので any。RSI・拡大の設定を後から足す）
+  /** @type {Record<string, any>} */
   let scales = { x, y };
   if (withRsi) {
     // 価格と RSI を上下に積む（同じ x 軸なので拡大・移動も連動する）。先に定義した軸が下段になる
@@ -67,11 +75,12 @@ function drawChart(labels, datasets, { yFmt, tooltipLabel, legend, withRsi = fal
     scales.rsi = {
       axis: 'y', type: 'linear', position: 'left', // id が r で始まると円形の軸と見なされるので明示する
       stack: 'main', stackWeight: 1, offset: true, min: 0, max: 100,
-      afterBuildTicks: s => { s.ticks = [30, 50, 70].map(value => ({ value })); },
-      ticks: { color: muted, callback: v => v === 50 ? 'RSI' : v },
-      grid: { color: c => c.tick?.value === 50 ? 'transparent' : line },
+      afterBuildTicks: (/** @type {any} */ s) => { s.ticks = [30, 50, 70].map(value => ({ value })); },
+      ticks: { color: muted, callback: (/** @type {number} */ v) => v === 50 ? 'RSI' : v },
+      grid: { color: (/** @type {any} */ c) => c.tick?.value === 50 ? 'transparent' : line },
     };
   }
+  /** @type {Record<string, any>} */
   const plugins = {
     legend: { display: legend, labels: { color: muted, boxWidth: 12, boxHeight: 2 } },
     tooltip: { callbacks: { label: tooltipLabel } },
@@ -98,7 +107,9 @@ function drawChart(labels, datasets, { yFmt, tooltipLabel, legend, withRsi = fal
 
 // チャート用データのメモリ内キャッシュ（URL ごと）。移動平均などの切り替えやテーマ変更では取り直さない。
 // URL には開始日が入るので日付が変われば自然に取り直す。レートの更新時（loadRates）に空にする
+/** @type {Map<string, any>} */
 export const chartCache = new Map();
+/** @param {string} url @returns {Promise<any>} 取得した JSON */
 async function getChartJSON(url) {
   if (chartCache.has(url)) return chartCache.get(url);
   const data = await getJSON(url);
@@ -109,7 +120,7 @@ async function getChartJSON(url) {
 
 // 切り替えが続いたとき、後から届いた古い応答で表示を上書きしないよう、依頼ごとに番号を振る
 let chartReq = 0;
-const isStale = req => req !== chartReq;
+const isStale = (/** @type {number} */ req) => req !== chartReq;
 
 export async function loadChart() {
   writeHash();
@@ -124,6 +135,7 @@ export async function loadChart() {
   }
 }
 
+/** @param {number} req */
 async function loadSingle(req) {
   const p = pairOf(state.pair);
   const start = ymd(daysAgo(state.days));
@@ -144,7 +156,7 @@ async function loadSingle(req) {
   /** @type {any[]} */
   const datasets = [{
     label, data: vals, borderColor: accent, borderWidth: 2, pointRadius: 0, pointHoverRadius: 4, tension: 0.15,
-    fill: true, backgroundColor: ctx => {
+    fill: true, backgroundColor: (/** @type {any} */ ctx) => {
       const { chartArea, ctx: c } = ctx.chart;
       if (!chartArea) return 'transparent';
       const g = c.createLinearGradient(0, chartArea.top, 0, chartArea.bottom);
@@ -212,6 +224,7 @@ async function loadSingle(req) {
     <span>期間変化: <b class="${cls}">${sign}${fmt(chg, digits)}（${sign}${fmt(pct)}%）</b></span>${maInfo}`;
 }
 
+/** @param {number} req */
 async function loadCompare(req) {
   // レート取得後は、レートにない通貨（古い保存値や URL の値）を除く
   const codes = state.compare.filter(c => !state.rates || c in state.rates.last);
@@ -229,6 +242,7 @@ async function loadCompare(req) {
   const data = await getChartJSON(`${API}/${ymd(daysAgo(state.days))}..?base=JPY&symbols=${picks.map(c => c.code).join(',')}`);
   if (isStale(req)) return;
   const dates = Object.keys(data.rates).sort();
+  /** @type {{ c: typeof picks[number], pct: number }[]} */
   const results = [];
   const datasets = picks.map(c => {
     const yen = dates.map(d => 1 / data.rates[d][c.code]);

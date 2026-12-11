@@ -31,7 +31,6 @@ jobs:
       - name: 型チェック（tsc。画面と SW。出力はしない）
         run: |
           npx tsc -p .
-          npx tsc -p tsconfig.strict.json
           npx tsc -p tsconfig.sw.json
       - name: 静的サーバーを起動
         run: |

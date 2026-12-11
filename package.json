@@ -4,7 +4,7 @@
   "description": "為替ダッシュボード（PWA）。ここに書くのはテスト・Lint・型チェックの道具だけで、画面はビルド不要",
   "scripts": {
     "lint": "eslint .",
-    "typecheck": "tsc -p . && tsc -p tsconfig.strict.json && tsc -p tsconfig.sw.json",
+    "typecheck": "tsc -p . && tsc -p tsconfig.sw.json",
     "test:sw": "python tests/check-sw.py HEAD",
     "test:e2e": "playwright test"
   },

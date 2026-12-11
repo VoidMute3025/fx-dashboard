@@ -32,10 +32,10 @@ export function renderWatch() {
       </div>
     </div>`;
   }).join(''); });
-  grid.querySelectorAll('.rate.watch').forEach(card => {
-    const key = card.dataset.key;
-    card.querySelector('.watch-main').onclick = () => selectPair(key);
-    card.querySelectorAll('.watch-tools button').forEach(b => b.onclick = () => {
+  grid.querySelectorAll('.rate.watch').forEach((/** @type {HTMLElement} */ card) => {
+    const key = /** @type {string} */ (card.dataset.key); // 上で必ず入れている
+    /** @type {HTMLElement} */ (card.querySelector('.watch-main')).onclick = () => selectPair(key);
+    /** @type {NodeListOf<HTMLElement>} */ (card.querySelectorAll('.watch-tools button')).forEach(b => b.onclick = () => {
       const i = state.watch.indexOf(key);
       if (b.dataset.act === 'del') {
         state.watch.splice(i, 1);
@@ -49,34 +49,35 @@ export function renderWatch() {
       else syncUI();
     });
   });
-  grid.querySelectorAll('.drag-handle').forEach(h => h.onpointerdown = e => startWatchDrag(e, h, grid));
+  grid.querySelectorAll('.drag-handle').forEach((/** @type {HTMLElement} */ h) => h.onpointerdown = e => startWatchDrag(e, h, grid));
   markCards();
   syncUI();
 }
 
 // 取っ手をつかんで動かし、指（マウス）の下にあるカードと入れ替えていく。マウスでもタッチでも動く
+/** @param {PointerEvent} e @param {HTMLElement} handle @param {HTMLElement} grid */
 function startWatchDrag(e, handle, grid) {
   if (e.button !== 0) return;
   e.preventDefault();
-  const card = handle.closest('.rate.watch');
+  const card = /** @type {HTMLElement} */ (handle.closest('.rate.watch')); // 取っ手は必ずカードの中にある
   card.classList.add('dragging');
   document.body.classList.add('dragging-watch');
   // カードを DOM 上で動かすと pointer capture が外れるので、window で受ける
-  const move = ev => {
+  const move = (/** @type {PointerEvent} */ ev) => {
     if (ev.pointerId !== e.pointerId) return;
     const over = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.rate.watch');
     if (!over || over === card || over.parentNode !== grid) return;
     const cards = [...grid.children];
     grid.insertBefore(card, cards.indexOf(over) < cards.indexOf(card) ? over : over.nextSibling);
   };
-  const end = ev => {
+  const end = (/** @type {PointerEvent} */ ev) => {
     if (ev.pointerId !== e.pointerId) return;
     window.removeEventListener('pointermove', move);
     window.removeEventListener('pointerup', end);
     window.removeEventListener('pointercancel', end);
     card.classList.remove('dragging');
     document.body.classList.remove('dragging-watch');
-    const order = [...grid.querySelectorAll('.rate.watch')].map(c => c.dataset.key);
+    const order = [.../** @type {NodeListOf<HTMLElement>} */ (grid.querySelectorAll('.rate.watch'))].map(c => /** @type {string} */ (c.dataset.key));
     if (order.join() !== state.watch.join()) { state.watch = order; saveWatch(); }
     renderWatch();
   };

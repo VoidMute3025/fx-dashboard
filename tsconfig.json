@@ -9,9 +9,10 @@
     "moduleResolution": "bundler",
     "lib": ["es2023", "dom", "dom.iterable"],
     "skipLibCheck": true,
-    // 段階的に厳しくする。null の検査は有効。暗黙の any（noImplicitAny）などは、型注釈を足しながら次の段階で入れる
+    // strict のうち、null の検査と暗黙の any の禁止を有効にする
     "strict": false,
-    "strictNullChecks": true
+    "strictNullChecks": true,
+    "noImplicitAny": true
   },
   // types/sw.d.ts は SW 用（self の型が画面と違う）なので、ここでは読まない
   "include": ["js/**/*.js", "types/globals.d.ts", "types/models.d.ts"]
