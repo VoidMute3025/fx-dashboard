@@ -59,8 +59,10 @@ package-lock.json          上の版の固定（npm ci で入れる）
 playwright.config.mjs      E2E テストの設定
 eslint.config.mjs          ESLint の設定
 tsconfig.json              画面（js/）の型チェックの設定（tsc は出力しない。検査だけ）
-tsconfig.sw.json           Service Worker（fx-sw.js）の型チェックの設定（lib は webworker）
+tsconfig.sw.json           Service Worker（fx-sw.js）の型チェックの設定（lib は webworker・noImplicitAny）
+tsconfig.strict.json       暗黙の any（noImplicitAny）を段階的に入れるための設定。挙げたファイルだけを検査する
 types/globals.d.ts         型チェック用の宣言（Chart など、<script> で読み込むもの）
+types/models.d.ts          共通のデータの型（アラート・レート・通貨ペア・ニュースの記事など。JSDoc から名前で使う）
 types/sw.d.ts              SW の型チェック用の宣言（SW だけのメンバー・periodicsync・importScripts で読むもの）
 .github/workflows/test.yml テストの自動実行（GitHub Actions）
 .github/dependabot.yml     GitHub Actions の版の更新確認（Dependabot）
@@ -119,7 +121,7 @@ push と pull request のたびに GitHub Actions（`.github/workflows/test.yml`
 
 1. `tests/check-sw.py`：push なら直前の commit、pull request なら基準のブランチと比べて、画面のファイルが変わったのに `VERSION` が同じなら失敗する。`js/` のファイルが `SHELL` から漏れていても失敗する。
 2. Lint：`npx eslint .`（設定は `eslint.config.mjs`。未定義の変数・使っていない変数・import 漏れなど）。
-   型チェック：`npx tsc -p .`（画面。設定は `tsconfig.json`。`js/` のすべて）と `npx tsc -p tsconfig.sw.json`（`fx-sw.js`）。`npm run typecheck` で両方を実行する。JSDoc の型注釈で検査し、出力はしないので、画面はビルド不要のまま。`strict` のうち有効なのは `strictNullChecks` だけ（`noImplicitAny` などはまだ）。DOM の要素の型は `/** @type {HTMLInputElement} */ (式)` の形で付ける。`$()` は any を返す。
+   型チェック：`npx tsc -p .`（画面。設定は `tsconfig.json`。`js/` のすべて）、`npx tsc -p tsconfig.strict.json`（暗黙の any を禁止。今は DOM に依存しない `util.js`・`validate.js`・`alert-core.js`・`sw-core.js` などだけ）と `npx tsc -p tsconfig.sw.json`（`fx-sw.js`。暗黙の any も禁止）。`npm run typecheck` で 3 つを実行する。JSDoc の型注釈で検査し、出力はしないので、画面はビルド不要のまま。`strict` のうち有効なのは `strictNullChecks` と、上の一部のファイルの `noImplicitAny` だけ。共通のデータの型は `types/models.d.ts` にあり、`/** @param {FxAlert} a */` のように使う。DOM の要素の型は `/** @type {HTMLInputElement} */ (式)` の形で付ける。`$()` は any を返す。
 3. 単体テスト：Ubuntu 上で `python3 -m http.server` を起動し、Playwright のヘッドレス Chromium で `tests/index.html` を開いて、`tests/run-headless.mjs` が結果を判定する（失敗したテストかコンソールエラーがあれば失敗）。
 4. E2E テスト：`npx playwright test`（`tests/*.spec.mjs`）が `fx-dashboard.html` を開いて操作する。失敗したときは、レポートとトレースを Actions の成果物（`playwright-report`、7 日間）に保存する。
 

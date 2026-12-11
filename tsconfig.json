@@ -14,5 +14,5 @@
     "strictNullChecks": true
   },
   // types/sw.d.ts は SW 用（self の型が画面と違う）なので、ここでは読まない
-  "include": ["js/**/*.js", "types/globals.d.ts"]
+  "include": ["js/**/*.js", "types/globals.d.ts", "types/models.d.ts"]
 }

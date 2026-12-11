@@ -1,0 +1,23 @@
+{
+  // 暗黙の any（noImplicitAny）を段階的に入れるための設定（npm run typecheck で実行）。
+  // ここに挙げたファイルだけ noImplicitAny で検査する。読み込む先も検査されるので、DOM 側のファイルを読み込むもの（hash.js など）はまだ入れない。
+  // すべてのファイルが終わったら、noImplicitAny を tsconfig.json に移して、このファイルは消す
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noImplicitAny": true
+  },
+  "include": [
+    "js/config.js",
+    "js/util.js",
+    "js/pairs.js",
+    "js/indicators.js",
+    "js/schedule.js",
+    "js/validate.js",
+    "js/alert-rules.js",
+    "js/news-utils.js",
+    "js/alert-core.js",
+    "js/sw-core.js",
+    "types/globals.d.ts",
+    "types/models.d.ts"
+  ]
+}

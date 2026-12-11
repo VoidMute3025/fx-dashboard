@@ -6,3 +6,6 @@ interface Window { Chart: any; }
 
 // alert-core.js が globalThis に置く、画面と SW で共有する関数（alert-core.js は型チェックの対象外）
 declare var fxAlertCore: any;
+
+// sw-core.js が globalThis に置く、SW のキャッシュ判定の関数（画面からはテストだけが使う）
+declare var fxSwCore: any;

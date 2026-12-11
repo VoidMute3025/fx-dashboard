@@ -4,7 +4,7 @@
 //   1 ファイルずつ裏で入れ替えると新旧のモジュールが混ざって動かなくなるため。
 //   → 画面のファイルを変えたら、必ず VERSION を上げる（上げないと利用者に届かない）
 // ・レートとニュースの API: ネット優先。つながらなければ前回取得したデータを返す
-const VERSION = 'v36';
+const VERSION = 'v37';
 // アラートの判定・レートの取得・保存先（画面と共有）。globalThis.fxAlertCore に入る
 // キャッシュの判定（テストと共有）。globalThis.fxSwCore に入る
 importScripts('./js/alert-core.js', './js/sw-core.js');
@@ -101,7 +101,7 @@ self.addEventListener('periodicsync', e => {
 
 async function checkAlertsInBackground() {
   const { withStore, BG_DB, evaluateAlerts, notificationsFor } = fxAlertCore;
-  const [alerts, prefs] = await withStore(BG_DB, 'readonly', s => {
+  const [alerts, prefs] = await withStore(BG_DB, 'readonly', (/** @type {IDBObjectStore} */ s) => {
     const a = s.get('alerts'), n = s.get('notify');
     return () => [a.result || [], n.result];
   });
@@ -111,7 +111,7 @@ async function checkAlertsInBackground() {
   const hits = await recordBackgroundHits(rates);
   // 通知しない時間帯でも記録は残る（画面を開いたときに発動履歴に入る）
   if (self.Notification?.permission === 'granted') {
-    await Promise.all(notificationsFor(hits, prefs).map(n => self.registration.showNotification('為替レートアラート', {
+    await Promise.all(notificationsFor(hits, prefs).map((/** @type {FxNotification} */ n) => self.registration.showNotification('為替レートアラート', {
       body: n.body, icon: './fx-icons/icon-192.png', badge: './fx-icons/icon-192.png', tag: n.tag,
     }).catch(() => {})));
   }
@@ -119,9 +119,11 @@ async function checkAlertsInBackground() {
 }
 
 // 写しを読み直して判定し、発動を写しと記録に書く（1 つのトランザクションで行い、画面の書き込みと混ざらないように）
+/** @param {LatestRates} rates @returns {Promise<AlertHit[]>} */
 function recordBackgroundHits(rates) {
   const { withStore, BG_DB, evaluateAlerts, applyHits, MAX_EVENTS } = fxAlertCore;
-  return withStore(BG_DB, 'readwrite', s => {
+  return withStore(BG_DB, 'readwrite', (/** @type {IDBObjectStore} */ s) => {
+    /** @type {AlertHit[]} */
     let hits = [];
     const r = s.get('alerts');
     r.onsuccess = () => {
@@ -147,6 +149,7 @@ const DATA_LIMITS = {
 // 画面側のタイムアウト（ニュース 8 秒・レート 15 秒）より短くして、画面が諦める前に返せるようにする
 const DATA_TIMEOUT = 5000;
 
+/** @param {FetchEvent} e */
 async function networkFirst(e) {
   const req = e.request;
   const cache = await caches.open(DATA_CACHE);
@@ -161,6 +164,7 @@ async function networkFirst(e) {
 }
 
 // 期間指定の URL は開始日が毎日変わるので、同じ条件で開始日がいちばん近いキャッシュを返す
+/** @param {Cache} cache @param {Request} req */
 async function closestRange(cache, req) {
   if (!fxSwCore.RANGE_PATH.test(new URL(req.url).pathname)) return null;
   const best = fxSwCore.pickClosestRange(req.url, (await cache.keys()).map(k => k.url));
@@ -168,16 +172,18 @@ async function closestRange(cache, req) {
 }
 
 // 取得元ごとに、古いものから消して件数を抑える（keys() は追加順）
+/** @param {Cache} cache */
 async function trimCache(cache) {
   const keys = await cache.keys();
-  for (const k of fxSwCore.keysToTrim(keys, DATA_LIMITS, r => new URL(r.url).hostname)) await cache.delete(k);
+  for (const k of fxSwCore.keysToTrim(keys, DATA_LIMITS, (/** @type {Request} */ r) => new URL(r.url).hostname)) await cache.delete(k);
 }
 
 // ?fbclid=… などが付いても同じファイルとして扱う
-const shellKey = u => fxSwCore.shellKey(u, self.location.href);
+const shellKey = (/** @type {string} */ u) => fxSwCore.shellKey(u, self.location.href);
 const SHELL_URLS = new Set(SHELL.map(shellKey));
 
 // 画面のファイル: この版のキャッシュを返す。入れ替えは VERSION を上げたときの install でまとめて行う
+/** @param {Request} req */
 async function shellFirst(req) {
   const cache = await caches.open(SHELL_CACHE);
   const hit = await cache.match(shellKey(req.url));

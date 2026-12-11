@@ -1,6 +1,7 @@
 // テクニカル指標（入力は古い順の値の配列。計算できない位置は null）
 
 // 単純移動平均（データが span 個そろうまでは null）
+/** @param {number[]} vals @param {number} span @returns {(number | null)[]} */
 export function sma(vals, span) {
   const out = new Array(vals.length).fill(null);
   let sum = 0;
@@ -13,6 +14,7 @@ export function sma(vals, span) {
 }
 
 // ボリンジャーバンド（中心 = span 日の単純移動平均、上下 = 中心 ± k × 標準偏差）
+/** @param {number[]} vals */
 export function bollinger(vals, span = 20, k = 2) {
   const mid = sma(vals, span);
   /** @type {(number | null)[]} */
@@ -30,7 +32,9 @@ export function bollinger(vals, span = 20, k = 2) {
 }
 
 // RSI（ワイルダーの平滑化）
+/** @param {number[]} vals @returns {(number | null)[]} */
 export function rsi(vals, span = 14) {
+  /** @type {(number | null)[]} */
   const out = vals.map(() => null);
   let gain = 0, loss = 0;
   const calc = () => loss === 0 ? 100 : 100 - 100 / (1 + gain / loss);

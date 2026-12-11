@@ -11,6 +11,7 @@ export const berlinNow = (at = new Date()) => {
 };
 
 // 基準日の次の平日（祝日は考えない。祝日はその後も 30 分ごとに確かめるだけ）
+/** @param {string} date YYYY-MM-DD */
 export function nextBusinessDay(date) {
   const d = new Date(date + 'T00:00:00Z');
   do d.setUTCDate(d.getUTCDate() + 1); while (d.getUTCDay() === 0 || d.getUTCDay() === 6);
@@ -18,6 +19,7 @@ export function nextBusinessDay(date) {
 }
 
 // rateDate: 表示中の基準日（YYYY-MM-DD）。まだなければ常に true
+/** @param {string | null | undefined} rateDate @param {{ date: string, hour: number }} [now] */
 export function newRatesMayExist(rateDate, now = berlinNow()) {
   if (!rateDate) return true;
   const next = nextBusinessDay(rateDate);

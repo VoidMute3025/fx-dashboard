@@ -3,4 +3,5 @@
 import './alert-core.js';
 
 export const { pairOf, pairLabel, crossRate } = globalThis.fxAlertCore;
+/** @type {(c: { code: string, unit?: number }) => string} */
 export const unitLabel = c => `${c.unit || ''}${c.code}/JPY`;

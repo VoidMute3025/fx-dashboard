@@ -3,7 +3,8 @@
   // importScripts で読む alert-core.js・sw-core.js は、画面側の tsconfig.json で検査する
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "lib": ["es2023", "webworker"]
+    "lib": ["es2023", "webworker"],
+    "noImplicitAny": true
   },
-  "include": ["fx-sw.js", "types/sw.d.ts"]
+  "include": ["fx-sw.js", "types/sw.d.ts", "types/models.d.ts"]
 }

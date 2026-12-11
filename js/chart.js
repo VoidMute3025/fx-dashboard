@@ -200,8 +200,8 @@ async function loadSingle(req) {
   if (state.bb && bb.upper.at(-1) != null) {
     maInfo += `<span>BB: <b>${fmt(bb.lower.at(-1), digits)} 〜 ${fmt(bb.upper.at(-1), digits)}</b></span>`;
   }
-  if (state.rsi && rsiVals.at(-1) != null) {
-    const r = rsiVals.at(-1);
+  const r = rsiVals.at(-1);
+  if (state.rsi && r != null) {
     const note = r >= 70 ? '（買われすぎ圏）' : r <= 30 ? '（売られすぎ圏）' : '';
     maInfo += `<span>RSI: <b>${fmt(r, 1)}</b>${note}</span>`;
   }
