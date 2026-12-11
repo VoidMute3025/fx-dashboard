@@ -52,7 +52,7 @@ js/                        JavaScript（ES モジュール）
   chart.js / rates.js / watch.js / alerts.js / news.js / hash.js / settings.js / pwa.js
                            各セクションの処理
 tests/                     テスト（ブラウザで実行）
-package.json               テスト・Lint・型チェックの道具（ESLint・TypeScript・Playwright）の版。画面はビルド不要で、npm の依存はない
+package.json               テスト・Lint・型チェックの道具（ESLint・TypeScript・Playwright・axe）の版。画面はビルド不要で、npm の依存はない
 package-lock.json          上の版の固定（npm ci で入れる）
 playwright.config.mjs      E2E テストの設定
 eslint.config.mjs          ESLint の設定
@@ -99,7 +99,7 @@ Node.js などは不要。上と同じように http で配信し、ブラウザ
 
 - `tests/harness.js` … 小さなテスト実行器（`describe` / `test` / `eq` / `near` / `ok` / `throws`）
 - `tests/unit-tests.js` … テスト本体
-- `tests/e2e.spec.mjs` … 画面の E2E テスト（`@playwright/test`。`npx playwright test` で実行）。レートとニュースの API を固定データに置き換え、時計も固定して、表示・換算・アラートの追加と削除・ニュースの自動更新（折りたたみ中は止まる）・`#` からの状態の復元などを確かめる。テストごとに新しいブラウザのコンテキストで始まる。判定は `expect` で、条件を満たすまで待つ。失敗したときは `test-results/` にトレースが残る（`npx playwright show-trace <ファイル>` で見られる）
+- `tests/e2e.spec.mjs` … 画面の E2E テスト（`@playwright/test`。`npx playwright test` で実行）。レートとニュースの API を固定データに置き換え、時計も固定して、表示・換算・アラートの追加と削除・ニュースの自動更新（折りたたみ中は止まる）・`#` からの状態の復元などを確かめる。アクセシビリティは `@axe-core/playwright` で、ライトとダークの両方を、最初の表示・アラートや表を開いた状態・比較チャートで調べ、違反が 1 件でもあれば失敗する。テストごとに新しいブラウザのコンテキストで始まる。判定は `expect` で、条件を満たすまで待つ。失敗したときは `test-results/` にトレースが残る（`npx playwright show-trace <ファイル>` で見られる）
 - `tests/run-local.ps1` … 下記の CI と同じテストを手元で一度に実行する（Windows の PowerShell）
 - `tests/check-sw.py` … `fx-sw.js` の `SHELL` の漏れ、`VERSION` の上げ忘れ、同梱ライブラリの `integrity` のずれを調べる（Python 3 の標準ライブラリだけで動く）
 
@@ -149,7 +149,7 @@ Service Worker は画面のファイルを **版（`fx-sw.js` の `VERSION`）�
 
 ## 依存の更新
 
-- GitHub Actions（`actions/checkout` など）と npm（`package.json` の ESLint・`@eslint/js`・`globals`・TypeScript・Playwright）は、Dependabot（`.github/dependabot.yml`）が毎週確かめ、新しい版があれば pull request を作る。CI が通ればマージする。
+- GitHub Actions（`actions/checkout` など）と npm（`package.json` の ESLint・`@eslint/js`・`globals`・TypeScript・Playwright・`@axe-core/playwright`）は、Dependabot（`.github/dependabot.yml`）が毎週確かめ、新しい版があれば pull request を作る。CI が通ればマージする。
 - `playwright` と `@playwright/test` は同じ版にそろえる（Dependabot は 1 つの pull request にまとめる）。手で上げるときは `npm install -D -E playwright@<版> @playwright/test@<版>` で、`package-lock.json` も一緒にコミットする。
 - `vendor/` のライブラリは「公開（更新）するとき」の 3 の手順で差し替える。
 

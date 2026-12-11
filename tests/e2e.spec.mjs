@@ -3,6 +3,7 @@
 // Chart.js などは vendor/ に同梱しているので、外部への通信なしで動く
 // テストごとに新しいブラウザのコンテキスト（localStorage も空）で始まる
 import { test, expect } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
 
 const NOW = new Date('2026-12-09T01:00:00Z'); // 水曜 10:00（日本時間）。ECB の当日分はまだ出ていない
 const LAST_DATE = '2026-12-08';
@@ -268,6 +269,37 @@ test('ウォッチリストを ▶ で並べ替えても、フォーカスは外
   await expect.poll(keys, { message: 'もう一度押すと最後へ移る' }).toEqual(['GBP/USD', 'AUD/USD', 'EUR/USD']);
   expect(await focused(page), '▶ が押せなくなったら、同じカードの押せるボタンへ移る').toEqual({ key: 'EUR/USD', act: null });
 });
+
+// axe（@axe-core/playwright）で、ルールに反する要素がないかを調べる。違反は「ルール: 要素」の一覧で示す
+async function axeViolations(page) {
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  return violations.flatMap(v => v.nodes.map(n => `${v.id}（${v.impact}）: ${n.target.join(' ')}`));
+}
+
+for (const scheme of ['light', 'dark']) {
+  test(`アクセシビリティ（axe・${scheme === 'light' ? 'ライト' : 'ダーク'}）`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme }); // テーマは「自動」なので、OS の設定に合わせて切り替わる
+    await open(page, '#bb=1&rsi=1');
+    await expect(page.locator('#news a').first()).toBeVisible();
+    expect(await axeViolations(page), '最初の表示').toEqual([]);
+
+    // アラートの行・入力エラー・数値の表・換算の通貨選びを開いた状態
+    await page.selectOption('#alert-type', 'price');
+    await page.fill('#alert-target', '200');
+    await page.click('#alert-add');
+    await expect(page.locator('#alert-list tbody tr')).toHaveCount(1);
+    await page.fill('#alert-target', 'abc');
+    await page.click('#alert-add');
+    await page.click('#table-toggle');
+    await page.click('.conv-pick summary');
+    expect(await axeViolations(page), 'アラート・表・換算の通貨選びを開いた状態').toEqual([]);
+
+    // 比較チャート
+    await page.click('#modes .btn[data-mode="compare"]');
+    await expect(page.locator('#stats')).toContainText('USD:');
+    expect(await axeViolations(page), '比較チャート').toEqual([]);
+  });
+}
 
 test('取得できないときは前回の保存分を表示', async ({ page, context }) => {
   await open(page); // 取得したレートを fx:rates に保存させる

@@ -138,7 +138,7 @@ export function renderAlerts() {
   const box = $('alert-list');
   if (!state.alerts.length) { box.innerHTML = '<div class="msg">アラートはまだありません。</div>'; markCards(); return; }
   keepFocus(box, () => { box.innerHTML = `<table class="alert-list">
-    <thead><tr><th>ペア</th><th>条件</th><th>現在値</th><th>目標まで／前日比</th><th>状態</th><th></th></tr></thead>
+    <thead><tr><th>ペア</th><th>条件</th><th>現在値</th><th>目標まで／前日比</th><th>状態</th><th><span class="sr-only">操作</span></th></tr></thead>
     <tbody>${state.alerts.map(a => {
       const p = pairOf(a.pair), v = cross(p, 'last');
       if (isPct(a)) {

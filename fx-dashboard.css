@@ -2,11 +2,12 @@
   color-scheme: light;
   --bg: #f5f6f8; --card: #fff; --text: #1d2330; --muted: #5f6672;
   --line: #e5e7eb; --accent: #2563eb; --up: #15803d; --down: #dc2626; --warn: #b45309;
+  --on-accent: #fff; /* accent の背景に載せる文字 */
   --ma1: #f59e0b; --ma2: #a855f7; --bb: #0891b2; --rsi: #db2777;
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0f1218; --card: #181c24; --text: #e6e8ec; --muted: #9aa3b2; --line: #2a303b; --accent: #60a5fa; --up: #4ade80; --down: #f87171; --warn: #fbbf24; --ma1: #fbbf24; --ma2: #c084fc; --bb: #22d3ee; --rsi: #f472b6;
+  --bg: #0f1218; --card: #181c24; --text: #e6e8ec; --muted: #9aa3b2; --line: #2a303b; --accent: #60a5fa; --on-accent: #0f1218; --up: #4ade80; --down: #f87171; --warn: #fbbf24; --ma1: #fbbf24; --ma2: #c084fc; --bb: #22d3ee; --rsi: #f472b6;
 }
 * { box-sizing: border-box; }
 /* スクロールバーの幅を最初から確保する。データが入ってスクロールバーが出たときに幅が縮み、カードが折り返して下の欄が動くのを防ぐ */
@@ -35,7 +36,7 @@ h2 .stamp { font-size: 12px; font-weight: normal; color: var(--muted); }
 .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
 .seg { display: inline-flex; gap: 4px; }
 select, button.btn { font: inherit; font-size: 13px; padding: 5px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; }
-button.btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+button.btn.active { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .compare-picks { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-bottom: 10px; }
 .compare-picks .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; box-shadow: inset 0 0 0 1px var(--line); }
 .compare-picks label:has(input:disabled) { opacity: .45; cursor: default; }
@@ -63,7 +64,7 @@ body.dragging-watch { cursor: grabbing; user-select: none; }
 .chips { display: flex; flex-wrap: wrap; gap: 4px; }
 .chip { font: inherit; font-size: 12px; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--muted); cursor: pointer; }
 .chip:hover { border-color: var(--accent); }
-.chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.chip.active { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 /* ニュースの通貨チップの「その他」：開くと下の行にその他の通貨が並ぶ */
 .news-cur-more summary { list-style: none; }
 .news-cur-more summary::-webkit-details-marker { display: none; }
@@ -102,6 +103,8 @@ section.collapsed > :not(h2) { display: none !important; }
 .conv-result { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
 #conv-copy:disabled { opacity: .4; cursor: default; }
 .conv-copied { font-size: 12px; color: var(--muted); }
+/* 画面には出さず、読み上げだけに使う */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .offscreen { position: fixed; top: 0; left: -9999px; opacity: 0; } /* コピー用の一時的なテキスト欄（CSP で style 属性は使えない） */
 .conv-rate { font-size: 13px; color: var(--muted); }
 .conv-all { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px 16px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
