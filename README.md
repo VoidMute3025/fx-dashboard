@@ -104,7 +104,10 @@ Node.js などは不要。上と同じように http で配信し、ブラウザ
 - `tests/harness.js` … 小さなテスト実行器（`describe` / `test` / `eq` / `near` / `ok` / `throws`）
 - `tests/unit-tests.js` … 単体テストの入口（`tests/unit/` の各ファイルを読み込むだけ）
 - `tests/unit/` … 単体テストの本体。`basics.js`（util・pairs・indicators・schedule）・`alerts.js`・`settings.js`（validate・hash）・`news.js`・`chart.js`・`sw-core.js` に分けている
-- `tests/e2e.spec.mjs` … 画面の E2E テスト（`@playwright/test`。`npx playwright test` で実行）。レートとニュースの API を固定データに置き換え、時計も固定して、表示・換算・アラートの追加と削除・ニュースの自動更新（折りたたみ中は止まる）・`#` からの状態の復元などを確かめる。アクセシビリティは `@axe-core/playwright` で、ライトとダークの両方を、最初の表示・アラートや表を開いた状態・比較チャート・アラート発動のお知らせと更新のバナー・編集中の行・スマホ幅（375px）・すべて折りたたんだ状態で調べ、違反が 1 件でもあれば失敗する。キーボード操作も、Tab でページを一周してどの停止点でもフォーカスの印が見えること・見えない要素に止まらないこと、Enter での開閉・Escape での編集の取り消しなどを確かめる。テストごとに新しいブラウザのコンテキストで始まる。判定は `expect` で、条件を満たすまで待つ。失敗したときは `test-results/` にトレースが残る（`npx playwright show-trace <ファイル>` で見られる）
+- `tests/*.spec.mjs` … 画面の E2E テスト（`@playwright/test`。`npx playwright test` で実行）。レートとニュースの API を固定データに置き換え、時計も固定する。テストごとに新しいブラウザのコンテキストで始まる。判定は `expect` で、条件を満たすまで待つ。失敗したときは `test-results/` にトレースが残る（`npx playwright show-trace <ファイル>` で見られる）
+  - `e2e.spec.mjs` … 表示・換算・アラートの追加と削除・ニュースの自動更新（折りたたみ中は止まる）・`#` からの状態の復元・比較チャート・取得が重なったときの順番・保存分の表示
+  - `a11y.spec.mjs` … アクセシビリティとキーボード操作。 `@axe-core/playwright` で、ライトとダークの両方を、最初の表示・アラートや表を開いた状態・比較チャート・アラート発動のお知らせと更新のバナー・編集中の行・スマホ幅（375px）・すべて折りたたんだ状態で調べ、違反が 1 件でもあれば失敗する。キーボード操作も、Tab でページを一周してどの停止点でもフォーカスの印が見えること・見えない要素に止まらないこと、Enter での開閉・Escape での編集の取り消し、欄を描き直してもフォーカスが外れないことなどを確かめる
+  - `e2e-fixtures.mjs` … 共通の準備（固定データ・`open()`・API の置き換えとコンソールエラーの確認をする `useMockApis()`）。各 spec の先頭で `useMockApis()` を呼ぶ
 - `tests/run-local.ps1` … 下記の CI と同じテストを手元で一度に実行する（Windows の PowerShell）
 - `tests/check-sw.py` … `fx-sw.js` の `SHELL` の漏れ、`VERSION` の上げ忘れ、同梱ライブラリの `integrity` のずれを調べる（Python 3 の標準ライブラリだけで動く）
 
@@ -118,7 +121,7 @@ push と pull request のたびに GitHub Actions（`.github/workflows/test.yml`
 2. Lint：`npx eslint .`（設定は `eslint.config.mjs`。未定義の変数・使っていない変数・import 漏れなど）。
    型チェック：`npx tsc -p .`（画面。設定は `tsconfig.json`。`js/` のすべて）と `npx tsc -p tsconfig.sw.json`（`fx-sw.js`）。`npm run typecheck` で両方を実行する。JSDoc の型注釈で検査し、出力はしないので、画面はビルド不要のまま。`strict` のうち有効なのは `strictNullChecks` だけ（`noImplicitAny` などはまだ）。DOM の要素の型は `/** @type {HTMLInputElement} */ (式)` の形で付ける。`$()` は any を返す。
 3. 単体テスト：Ubuntu 上で `python3 -m http.server` を起動し、Playwright のヘッドレス Chromium で `tests/index.html` を開いて、`tests/run-headless.mjs` が結果を判定する（失敗したテストかコンソールエラーがあれば失敗）。
-4. E2E テスト：`npx playwright test`（`tests/e2e.spec.mjs`）が `fx-dashboard.html` を開いて操作する。失敗したときは、レポートとトレースを Actions の成果物（`playwright-report`、7 日間）に保存する。
+4. E2E テスト：`npx playwright test`（`tests/*.spec.mjs`）が `fx-dashboard.html` を開いて操作する。失敗したときは、レポートとトレースを Actions の成果物（`playwright-report`、7 日間）に保存する。
 
 ESLint・TypeScript・Playwright などの版は `package.json` と `package-lock.json` で固定し、CI は `npm ci` で入れる。
 
