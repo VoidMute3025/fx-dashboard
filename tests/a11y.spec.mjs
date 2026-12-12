@@ -74,6 +74,14 @@ test('換算結果・エラー・データ管理の結果は読み上げソフ�
   await expect(sr).toContainText('20,000');
 });
 
+test('「自動更新」は名前が短く、説明も短い文で読まれる', async ({ page }) => {
+  await open(page);
+  const auto = page.locator('#auto');
+  await expect(auto, '名前は「自動更新」').toHaveAccessibleName('自動更新');
+  await expect(auto, '説明は短い文（長い title ではない）').toHaveAccessibleDescription(/^ニュース 5 分ごと.*停止$/);
+  expect((await auto.evaluate(el => el.closest('label')?.getAttribute('title'))), 'label に長い title がない').toBeNull();
+});
+
 /* ---------- axe ---------- */
 // axe（@axe-core/playwright）で、ルールに反する要素がないかを調べる。違反は「ルール: 要素」の一覧で示す
 async function axeViolations(page) {

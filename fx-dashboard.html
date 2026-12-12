@@ -41,7 +41,9 @@
   </span>
   <button class="btn" id="expand-all"><span class="lg">すべて展開</span><span class="sm">全展開</span></button>
   <button class="btn" id="collapse-all"><span class="lg">すべて折りたたむ</span><span class="sm">全てたたむ</span></button>
-  <label class="toggle" title="ニュース5分ごと・レートは新しい基準日が出る時間（平日16時 中央ヨーロッパ時間）以降に30分ごと。タブが非表示の間は停止（ニュースは欄を折りたたんでいる間も停止）"><input type="checkbox" id="auto"> 自動更新</label>
+  <!-- 長い説明（title）は文字の span に付ける。label に付けると読み上げで毎回長く読まれうるため、読み上げには短い説明（#auto-desc）を使う -->
+  <label class="toggle"><input type="checkbox" id="auto" aria-describedby="auto-desc"> <span title="ニュース5分ごと・レートは新しい基準日が出る時間（平日16時 中央ヨーロッパ時間）以降に30分ごと。タブが非表示の間は停止（ニュースは欄を折りたたんでいる間も停止）">自動更新</span></label>
+  <span class="sr-only" id="auto-desc">ニュース 5 分ごと・レート 30 分ごと（新しい基準日の公表後）。タブが非表示の間は停止</span>
 </header>
 
 <div id="update-banner" role="status" hidden>
