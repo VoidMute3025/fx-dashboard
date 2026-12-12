@@ -78,6 +78,36 @@ test('ニュースの自動更新（たたんでいる間は止まる）', async
   await expect.poll(() => newsRequestCount(), { message: 'ニュースを開くと期限切れ分をすぐ取る' }).toBeGreaterThan(before);
 });
 
+test('ニュースを取得できないときは、ニュースサイトの検索結果へのリンクを出す', async ({ page, context }) => {
+  // リンクを開いたときの外部への通信は止める
+  await context.route(/^https:\/\/(www\.bing\.com|news\.google\.com|news\.yahoo\.co\.jp)\//, route => route.fulfill({ body: '' }));
+  const failNews = (/** @type {import('@playwright/test').Page} */ p) => p.route('https://api.rss2json.com/**', route => route.fulfill({ status: 500, headers: CORS }));
+  await open(page, '', { setup: failNews, netErrorsOk: true });
+  const q = await page.locator('#news-q').inputValue();
+
+  const links = page.locator('#news .news-links a');
+  await expect(links, 'キャッシュがなければ記事の欄にリンクが 3 つ出る').toHaveCount(3);
+  await expect(page.locator('#news .err'), 'エラーの説明も出る').toContainText('取得できませんでした');
+  for (const a of await links.all()) {
+    expect(await a.getAttribute('href'), 'リンクに今の検索語が入る').toContain(encodeURIComponent(q));
+    await expect(a).toHaveAttribute('target', '_blank');
+  }
+  const popup = page.waitForEvent('popup');
+  await links.first().click();
+  await (await popup).close();
+  expect(await page.evaluate(() => localStorage.getItem('fx:newsRead')), '検索結果へのリンクは既読にしない').toBeNull();
+
+  // キャッシュがあるとき：記事はキャッシュを出し、お知らせにリンクを足す
+  await page.unroute('https://api.rss2json.com/**');
+  await page.click('#reload-news');
+  await expect(page.locator('#news li:not(.msg) a'), '取得できれば記事が出る').toHaveCount(NEWS.items.length);
+  await failNews(page);
+  await page.click('#reload-news');
+  await expect(page.locator('#news-notice'), 'キャッシュを表示中と知らせる').toContainText('キャッシュ');
+  await expect(page.locator('#news-notice .news-links a'), 'お知らせにリンクが 3 つ出る').toHaveCount(3);
+  await expect(page.locator('#news li:not(.msg) a'), '記事はキャッシュのまま').toHaveCount(NEWS.items.length);
+});
+
 test('URL の # から状態を復元', async ({ page }) => {
   await open(page, '#pair=EURUSD&p=1Y');
   await expect(page.locator('#pair'), '# の通貨ペアを復元').toHaveValue('EUR/USD');

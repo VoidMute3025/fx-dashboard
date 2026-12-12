@@ -98,7 +98,7 @@ $('news-kw-del').onclick = deleteKeyword;
 // 左クリック・中クリックで開いた記事を既読に
 ['click', 'auxclick'].forEach(t => $('news').addEventListener(t, (/** @type {MouseEvent} */ e) => {
   const a = /** @type {Element} */ (e.target).closest('a');
-  if (!a) return;
+  if (!a || a.closest('.news-links')) return; // 検索結果へのリンク（取得できないとき）は記事ではないので既読にしない
   markRead(/** @type {string} */ (a.getAttribute('href'))); // 記事のリンクには必ず href がある
   a.closest('li')?.classList.add('read');
 }));

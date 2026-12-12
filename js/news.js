@@ -1,7 +1,7 @@
 // 為替ニュース（取得・表示・キーワード・既読）
 import { CURRENCIES, CUR_WORDS, NEWS_PRESETS, MAX_SAVED_KW, MAX_READ, NEWS_TIMEOUT, NEWS_HEDGE } from './config.js';
 import { $, store, hhmm, esc, safeUrl, relTime, getJSON } from './util.js';
-import { newsSources, parseFeed, newsSourceNote } from './news-utils.js';
+import { newsSources, parseFeed, newsSourceNote, newsSearchLinks } from './news-utils.js';
 import { state, curName } from './state.js';
 import { writeHash } from './hash.js';
 
@@ -85,10 +85,21 @@ async function fetchNewsFrom(src) {
   return parseFeed(j, src);
 }
 
-/** @param {string} text */
-function showNewsNotice(text) {
+// ニュースサイトの検索結果へのリンク（新しいタブで開く）
+/** @param {string} q */
+const searchLinksHtml = q => newsSearchLinks(q)
+  .map(l => `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.name)}</a>`).join('・');
+
+/** @param {string} text @param {string} [linksFor] 指定すると、この検索語でニュースサイトを探すリンクも出す */
+function showNewsNotice(text, linksFor) {
   const notice = $('news-notice');
   notice.textContent = text + ' ';
+  if (linksFor !== undefined) {
+    const links = document.createElement('span');
+    links.className = 'news-links';
+    links.innerHTML = `ニュースサイトで探す：${searchLinksHtml(linksFor)} `;
+    notice.append(links);
+  }
   const btn = document.createElement('button');
   btn.className = 'btn';
   btn.textContent = '再試行';
@@ -133,10 +144,12 @@ export async function loadNews() {
     if (req !== newsReq) return;
     state.last.news = Date.now(); // 失敗時も次の自動更新までは再試行しない
     if (cached) {
-      showNewsNotice(`すべての取得元で取得に失敗したため、キャッシュ（取得: ${relTime(cached.at)}）を表示しています（${e.message}）。`);
+      showNewsNotice(`すべての取得元で取得に失敗したため、キャッシュ（取得: ${relTime(cached.at)}）を表示しています（${e.message}）。`, q);
       $('news-stamp').textContent = `キャッシュ ${hhmm(cached.at)}${cached.source ? '・' + cached.source : ''}`;
     } else {
-      $('news').innerHTML = `<li class="msg err">ニュースを取得できませんでした（${esc(e.message)}）。</li>`;
+      // 記事の代わりに、ニュースサイトの検索結果へのリンクを出す（rss2json が止まっていても探せるように）
+      $('news').innerHTML = `<li class="msg err">ニュースを取得できませんでした（${esc(e.message)}）。</li>`
+        + `<li class="msg news-links">ニュースサイトで「${esc(q)}」を探す：${searchLinksHtml(q)}</li>`;
       showNewsNotice('時間をおいて再試行してください。');
       $('news-stamp').textContent = '';
     }

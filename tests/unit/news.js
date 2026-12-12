@@ -1,6 +1,6 @@
 // 単体テスト：ニュースの取得元・記事の整形（news-utils）
 import { describe, test, eq, ok, throws } from '../harness.js';
-import { realLink, titleKey, dedupe, parseFeed, newsSourceNote } from '../../js/news-utils.js';
+import { realLink, titleKey, dedupe, parseFeed, newsSourceNote, newsSearchLinks } from '../../js/news-utils.js';
 
 describe('news-utils', () => {
   test('realLink は Bing のリダイレクトから元の URL を取り出す', () => {
@@ -48,5 +48,16 @@ describe('news-utils', () => {
   test('newsSourceNote は先頭以外の取得元のときだけ説明を返す', () => {
     eq(newsSourceNote({ source: 'Bing ニュース' }), '');
     ok(newsSourceNote({ source: 'Google ニュース' }).includes('Google ニュース'));
+  });
+  test('newsSearchLinks は検索語を埋め込んだ https の検索ページを返す', () => {
+    const links = newsSearchLinks('ドル円 & 為替');
+    eq(links.length, 3);
+    const enc = encodeURIComponent('ドル円 & 為替');
+    links.forEach(l => {
+      ok(l.name, '名前がある');
+      eq(new URL(l.url).protocol, 'https:');
+      ok(l.url.includes(enc), `${l.name} の URL に検索語が入る`);
+      ok(!l.url.includes('rss2json'), 'rss2json を通さない');
+    });
   });
 });

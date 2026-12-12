@@ -11,6 +11,14 @@ export const newsSources = q => [
   { name: 'Yahoo!ニュース（経済）', feed: 'https://news.yahoo.co.jp/rss/categories/business.xml', filter: true },
 ];
 
+// すべての取得元で取れなかったときに出す、ニュースサイトの検索結果へのリンク（rss2json を通さない）
+/** @type {(q: string) => { name: string, url: string }[]} */
+export const newsSearchLinks = q => [
+  { name: 'Bing ニュース', url: `https://www.bing.com/news/search?q=${encodeURIComponent(q)}&setlang=ja&cc=JP` },
+  { name: 'Google ニュース', url: `https://news.google.com/search?q=${encodeURIComponent(q)}&hl=ja&gl=JP&ceid=JP:ja` },
+  { name: 'Yahoo!ニュース', url: `https://news.yahoo.co.jp/search?p=${encodeURIComponent(q)}` },
+];
+
 // Bing のリダイレクト URL から元記事の URL を取り出す
 /** @param {string} link */
 export function realLink(link) {

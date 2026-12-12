@@ -21,7 +21,7 @@
 | 用途 | 取得元 | 備考 |
 |---|---|---|
 | レート | [Frankfurter API](https://frankfurter.dev/) | 欧州中央銀行（ECB）の参照レート。営業日の 16:00（中央ヨーロッパ時間）ごろに 1 日 1 回更新（[ECB](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html)） |
-| ニュース | Bing ニュース → Google ニュース → Yahoo!ニュース（経済）の RSS | [rss2json](https://rss2json.com/) 経由で取得。3 つとも rss2json を通すので、rss2json が止まると全部取れなくなる（そのときは保存済みの記事を表示）。2026-12 時点で試した公開の CORS プロキシ（allorigins・codetabs・corsproxy.io）は使えなかったため、切り替え先はない |
+| ニュース | Bing ニュース → Google ニュース → Yahoo!ニュース（経済）の RSS | [rss2json](https://rss2json.com/) 経由で取得。3 つとも rss2json を通すので、rss2json が止まると全部取れなくなる（そのときは保存済みの記事を表示し、3 つのサイトの検索結果へのリンクも出す。保存済みの記事がなければリンクだけ）。2026-12 時点で試した公開の CORS プロキシ（allorigins・codetabs・corsproxy.io）は使えなかったため、切り替え先はない |
 | チャート描画 | Chart.js 4.4.1、chartjs-plugin-zoom 2.2.0、hammerjs 2.0.8 | `vendor/` に同梱（jsDelivr の配布物そのまま）。SRI（integrity）付きで読み込む |
 
 ## ファイル構成
@@ -48,7 +48,7 @@ js/                        JavaScript（ES モジュール）
   schedule.js              ECB の公表時刻の判定（自動更新の間引き）
   alert-rules.js           アラートの条件判定
   validate.js              設定ファイルの形のチェック
-  news-utils.js            ニュースの取得元・記事の整形・重複除去
+  news-utils.js            ニュースの取得元・記事の整形・重複除去・取得できないときの検索リンク
   chart-table.js           チャートの CSV と数値の表（表示中のチャートは chart.js が bindChart で渡す）
   compare-picks.js         比較チャートで比べる通貨の選択欄と線の色
   chart.js / rates.js / watch.js / alerts.js / news.js / hash.js / settings.js / pwa.js
@@ -106,7 +106,7 @@ Node.js などは不要。上と同じように http で配信し、ブラウザ
 - `tests/unit-tests.js` … 単体テストの入口（`tests/unit/` の各ファイルを読み込むだけ）
 - `tests/unit/` … 単体テストの本体。`basics.js`（util・pairs・indicators・schedule）・`alerts.js`・`settings.js`（validate・hash）・`news.js`・`chart.js`・`sw-core.js` に分けている
 - `tests/*.spec.mjs` … 画面の E2E テスト（`@playwright/test`。`npx playwright test` で実行）。レートとニュースの API を固定データに置き換え、時計も固定する。テストごとに新しいブラウザのコンテキストで始まる。判定は `expect` で、条件を満たすまで待つ。失敗したときは `test-results/` にトレースが残る（`npx playwright show-trace <ファイル>` で見られる）
-  - `e2e.spec.mjs` … 表示・換算・アラートの追加と削除・ニュースの自動更新（折りたたみ中は止まる）・`#` からの状態の復元・比較チャート・取得が重なったときの順番・保存分の表示
+  - `e2e.spec.mjs` … 表示・換算・アラートの追加と削除・ニュースの自動更新（折りたたみ中は止まる）・ニュースを取得できないときのリンク・`#` からの状態の復元・比較チャート・取得が重なったときの順番・保存分の表示
   - `a11y.spec.mjs` … アクセシビリティとキーボード操作。 `@axe-core/playwright` で、ライトとダークの両方を、最初の表示・アラートや表を開いた状態・比較チャート・アラート発動のお知らせと更新のバナー・編集中の行・スマホ幅（375px）・すべて折りたたんだ状態で調べ、違反が 1 件でもあれば失敗する。キーボード操作も、Tab でページを一周してどの停止点でもフォーカスの印が見えること・見えない要素に止まらないこと、Enter での開閉・Escape での編集の取り消し、欄を描き直してもフォーカスが外れないことなどを確かめる。幅 320px（1280px の画面を 400% に拡大したときと同じ）で横スクロールが出ないことも確かめる（WCAG 1.4.10 リフロー）
   - `e2e-fixtures.mjs` … 共通の準備（固定データ・`open()`・API の置き換えとコンソールエラーの確認をする `useMockApis()`）。各 spec の先頭で `useMockApis()` を呼ぶ
 - `tests/run-local.ps1` … 下記の CI と同じテストを手元で一度に実行する（Windows の PowerShell）
