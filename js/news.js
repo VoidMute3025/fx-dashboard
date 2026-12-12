@@ -1,6 +1,6 @@
 // 為替ニュース（取得・表示・キーワード・既読）
 import { CURRENCIES, CUR_WORDS, NEWS_PRESETS, MAX_SAVED_KW, MAX_READ, NEWS_TIMEOUT, NEWS_HEDGE } from './config.js';
-import { $, store, hhmm, esc, safeUrl, relTime, getJSON } from './util.js';
+import { $, store, hhmm, esc, safeUrl, relTime, getJSON, announce } from './util.js';
 import { newsSources, parseFeed, newsSourceNote, newsSearchLinks } from './news-utils.js';
 import { state, curName } from './state.js';
 import { writeHash } from './hash.js';
@@ -106,6 +106,8 @@ function showNewsNotice(text, linksFor) {
   btn.onclick = loadNews;
   notice.append(btn);
   notice.hidden = false;
+  // ニュース欄を操作しているときだけ読み上げソフトに知らせる（5 分ごとの自動更新で毎回読まれないように）
+  if (notice.closest('section')?.contains(document.activeElement)) announce(text);
 }
 
 // ニュースのキャッシュ（fx:news:<検索語>）は、定番・保存したキーワード・今表示中の語の分だけ残す。

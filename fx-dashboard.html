@@ -26,6 +26,8 @@
 <link rel="stylesheet" href="fx-dashboard.css">
 </head>
 <body>
+<!-- 画面読み上げソフトに知らせる文（見えない。util.js の announce で入れる） -->
+<div id="sr-status" class="sr-only" role="status"></div>
 <header>
   <h1>為替ダッシュボード</h1>
   <span class="muted" id="asof">読み込み中…</span>
@@ -103,7 +105,7 @@
       <span>/</span>
       <select id="watch-quote" aria-label="決済通貨"></select>
       <button class="btn" id="watch-add">追加</button>
-      <span class="err" id="watch-msg"></span>
+      <span class="err" id="watch-msg" role="alert"></span>
     </div>
     <!-- 取得前もカード 1 段分の高さを確保する（watch.js で置き換える） -->
     <div class="rate-grid" id="watch-grid"><div class="msg watch-loading">レートを取得中…</div></div>
@@ -133,7 +135,7 @@
       </select>
       <button class="btn" id="alert-add">追加</button>
       <button class="btn" id="alert-cancel" hidden>キャンセル</button>
-      <span class="err" id="alert-msg"></span>
+      <span class="err" id="alert-msg" role="alert"></span>
     </div>
     <div class="alert-wrap" id="alert-list"></div>
     <div class="conv-note">判定はレート取得時（初回・自動更新・手動更新）に、ECB 参照レート（営業日ごとに1回更新）で行います。前日比アラートは基準日ごとに1回知らせ、その後も監視を続けます。</div>
@@ -208,7 +210,7 @@
       <button class="btn" id="export-settings">設定を書き出す（JSON）</button>
       <button class="btn" id="import-settings">設定を読み込む</button>
       <input type="file" id="import-file" accept="application/json,.json" hidden>
-      <span id="data-msg"></span>
+      <span id="data-msg" role="status"></span>
     </div>
     <div class="conv-note">ウォッチリスト・アラート・発動履歴・通知の設定・テーマ・表示設定・保存したキーワード・既読記事を1つの JSON ファイルにします。ニュースのキャッシュは含みません。読み込むと今の設定を置き換えて、ページを再読み込みします。</div>
   </section>

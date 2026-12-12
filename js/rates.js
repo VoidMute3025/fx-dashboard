@@ -1,7 +1,7 @@
 // 主要通貨（対円）のレート一覧と、通貨換算
 import { API, CURRENCIES, CONV_CODES, CONV_DEFAULT } from './config.js';
 import { writeHash } from './hash.js';
-import { $, store, fmt, hhmm, esc, digitsFor, parseAmount, currencyDigits, relTime, keepFocus } from './util.js';
+import { $, store, fmt, hhmm, esc, digitsFor, parseAmount, currencyDigits, relTime, keepFocus, announce } from './util.js';
 import { isRatesSnapshot } from './validate.js';
 import { pairOf, pairLabel } from './pairs.js';
 import { state, cross, curName } from './state.js';
@@ -135,6 +135,15 @@ export const convSave = {
 };
 addEventListener('pagehide', convSave.flush);
 
+// 換算結果を画面読み上げソフトに知らせる。打ち終わってから 1 回だけ（1 文字ごとに読ませない）。
+// 利用者が変えたときだけで、自動更新でレートが変わったときは知らせない
+const CONV_ANNOUNCE_DELAY = 800;
+let convAnnounceTimer = 0;
+const queueAnnounceConv = () => {
+  clearTimeout(convAnnounceTimer);
+  convAnnounceTimer = setTimeout(() => announce($('conv-result').textContent), CONV_ANNOUNCE_DELAY);
+};
+
 export function renderConverter() {
   const from = $('conv-from').value, to = $('conv-to').value;
   const amount = parseAmount($('conv-amount').value);
@@ -235,7 +244,7 @@ export function initConverter() {
   const saved = store.get('conv', { amount: d.amount.toLocaleString('ja-JP'), from: d.from, to: d.to });
   putConverter(saved.amount, saved.from, saved.to);
   // 利用者が変えたときだけ保存し、URL にも反映する
-  const changed = () => { renderConverter(); queueSaveConv(); };
+  const changed = () => { renderConverter(); queueSaveConv(); queueAnnounceConv(); };
   $('conv-amount').oninput = changed;
   $('conv-from').onchange = changed;
   $('conv-to').onchange = changed;

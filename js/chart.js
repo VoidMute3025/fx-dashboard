@@ -14,10 +14,19 @@ export let chart = null;
 bindChart(() => chart);
 
 /* ---------- UI 状態の反映 ---------- */
+// 選択中の印（色の class="active"）と、画面読み上げ用の aria-pressed をそろえて付ける。
+// ウォッチリストのカードは枠が div なので、押せるのは中の .watch-main のボタン
+/** @param {HTMLElement} el @param {boolean} on */
+function setSelected(el, on) {
+  el.classList.toggle('active', on);
+  const btn = el.tagName === 'BUTTON' ? el : el.querySelector('.watch-main');
+  btn?.setAttribute('aria-pressed', String(on));
+}
+
 export function syncUI() {
-  /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('.rate')).forEach(b => b.classList.toggle('active', state.mode === 'single' && b.dataset.key === state.pair));
-  /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('#periods .btn')).forEach(b => b.classList.toggle('active', Number(b.dataset.days) === state.days));
-  /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('#modes .btn')).forEach(b => b.classList.toggle('active', b.dataset.mode === state.mode));
+  /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('.rate')).forEach(b => setSelected(b, state.mode === 'single' && b.dataset.key === state.pair));
+  /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('#periods .btn')).forEach(b => setSelected(b, Number(b.dataset.days) === state.days));
+  /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('#modes .btn')).forEach(b => setSelected(b, b.dataset.mode === state.mode));
   const single = state.mode === 'single';
   $('pair').hidden = !single;
   $('ma-wrap').hidden = $('bb-wrap').hidden = $('rsi-wrap').hidden = !single;

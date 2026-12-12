@@ -83,6 +83,18 @@ export function keepFocus(box, render) {
   return result;
 }
 
+// 画面読み上げソフトに文を知らせる（#sr-status は role="status" の見えない欄）。
+// 同じ文が続いても読まれるよう、いったん空にしてから少し後に入れる
+let announceTimer = 0;
+/** @param {string} text */
+export function announce(text) {
+  const el = document.getElementById('sr-status');
+  if (!el) return;
+  el.textContent = '';
+  clearTimeout(announceTimer);
+  announceTimer = setTimeout(() => { el.textContent = text; }, 100);
+}
+
 /** @param {string} text @param {string} name ファイル名 @param {string} type MIME タイプ */
 export function download(text, name, type) {
   const url = URL.createObjectURL(new Blob([text], { type }));

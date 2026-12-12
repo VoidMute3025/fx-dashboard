@@ -37,6 +37,43 @@ test('ウォッチリストを ▶ で並べ替えても、フォーカスは外
   expect(await focused(page), '▶ が押せなくなったら、同じカードの押せるボタンへ移る').toEqual({ key: 'EUR/USD', act: null });
 });
 
+/* ---------- 画面読み上げ向けの状態と通知 ---------- */
+test('選択中のカード・期間・単体／比較は aria-pressed で分かる', async ({ page }) => {
+  await open(page);
+  const pressed = sel => page.locator(sel).evaluateAll(bs => bs.filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.textContent.trim()));
+  await expect.poll(() => pressed('#rate-grid .rate'), { message: '選択中のレートのカードだけ押されている' }).toEqual([expect.stringContaining('USD/JPY')]);
+  expect(await pressed('#periods .btn'), '期間は 3M').toEqual(['3M']);
+  expect(await pressed('#modes .btn'), '単体').toEqual(['単体']);
+  await expect(page.locator('#watch-grid .watch-main[aria-pressed="false"]'), 'ウォッチリストのカードも状態を持つ').toHaveCount(3);
+
+  await page.click('#periods .btn[data-days="365"]');
+  expect(await pressed('#periods .btn'), '期間を変えると押されたボタンも変わる').toEqual(['1Y']);
+  await page.click('#watch-grid .rate.watch[data-key="GBP/USD"] .watch-main');
+  await expect(page.locator('#watch-grid .rate.watch[data-key="GBP/USD"] .watch-main'), 'ウォッチリストのカードを選ぶと押された状態').toHaveAttribute('aria-pressed', 'true');
+  expect(await pressed('#rate-grid .rate'), '主要通貨のカードは押されていない').toEqual([]);
+  await page.click('#modes .btn[data-mode="compare"]');
+  expect(await pressed('#modes .btn')).toEqual(['比較']);
+  await expect(page.locator('#watch-grid .watch-main[aria-pressed="true"]'), '比較ではカードは選ばれていない').toHaveCount(0);
+});
+
+test('換算結果・エラー・データ管理の結果は読み上げソフトに伝わる', async ({ page }) => {
+  await open(page);
+  // エラーと結果の欄は live region
+  await expect(page.locator('#watch-msg')).toHaveAttribute('role', 'alert');
+  await expect(page.locator('#alert-msg')).toHaveAttribute('role', 'alert');
+  await expect(page.locator('#data-msg')).toHaveAttribute('role', 'status');
+
+  // 換算結果は打ち終わってから 1 回だけ、見えない #sr-status に入る
+  const sr = page.locator('#sr-status');
+  await expect(sr).toHaveAttribute('role', 'status');
+  await page.fill('#conv-amount', '20,000');
+  await page.clock.runFor(300);
+  await expect(sr, '打っている途中は知らせない').toHaveText('');
+  await page.clock.runFor(1000);
+  await expect(sr, '打ち終わると換算結果を知らせる').toHaveText(await page.locator('#conv-result').textContent());
+  await expect(sr).toContainText('20,000');
+});
+
 /* ---------- axe ---------- */
 // axe（@axe-core/playwright）で、ルールに反する要素がないかを調べる。違反は「ルール: 要素」の一覧で示す
 async function axeViolations(page) {
