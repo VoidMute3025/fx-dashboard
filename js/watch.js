@@ -4,7 +4,8 @@ import { $, store, esc, keepFocus } from './util.js';
 import { pairOf, pairLabel } from './pairs.js';
 import { state, curName } from './state.js';
 import { syncUI } from './chart.js';
-import { rateCardBody, selectPair, fillCurrencySelects } from './rates.js';
+import { rateCardBody, selectPair } from './rates.js';
+import { fillCurrencySelects } from './converter.js';
 import { markCards } from './alerts.js';
 
 function saveWatch() { store.set('watch', state.watch); buildPairSelect(); }

@@ -1,7 +1,7 @@
 // データ管理（設定の書き出し・読み込み）
 import { $, store, ymd, esc, download } from './util.js';
 import { SETTINGS, checkSettingsFile } from './validate.js';
-import { convSave } from './rates.js';
+import { convSave } from './converter.js';
 
 export function exportSettings() {
   convSave.flush(); // 入力直後の換算の金額も書き出す

@@ -51,8 +51,11 @@ js/                        JavaScript（ES モジュール）
   news-utils.js            ニュースの取得元・記事の整形・重複除去・取得できないときの検索リンク
   chart-table.js           チャートの CSV と数値の表（表示中のチャートは chart.js が bindChart で渡す）
   compare-picks.js         比較チャートで比べる通貨の選択欄と線の色
+  converter.js             通貨換算（一覧に出す通貨・コピー）と、通貨の選択欄（換算・ウォッチリストで共通）
+  alert-hits.js            アラートの判定・保存・通知と通知の設定・発動履歴・ページを閉じている間の確認の取り込み
+                           （一覧を描き直す renderAlerts は main.js から applyBackgroundHits に渡す）
   chart.js / rates.js / watch.js / alerts.js / news.js / hash.js / settings.js / pwa.js
-                           各セクションの処理
+                           各セクションの処理（rates.js はレート一覧と取得、alerts.js は登録フォーム・編集・一覧の表）
 tests/                     テスト（ブラウザで実行）
 package.json               テスト・Lint・型チェックの道具（ESLint・TypeScript・Playwright・axe）の版。画面はビルド不要で、npm の依存はない
 package-lock.json          上の版の固定（npm ci で入れる）

@@ -6,10 +6,11 @@ import { newRatesMayExist } from './schedule.js';
 import { chart, chartCache, syncUI, loadChart, resetZoom } from './chart.js';
 import { buildCsv, toggleTable } from './chart-table.js';
 import { initComparePicks, buildComparePicks } from './compare-picks.js';
-import { loadRates, initConverter, fillConvSelects, setConverterFromUrl } from './rates.js';
+import { loadRates } from './rates.js';
+import { initConverter, fillConvSelects, setConverterFromUrl } from './converter.js';
 import { fillWatchSelects, renderWatch, addWatch, buildPairSelect } from './watch.js';
-import { addAlert, prefillAlertTarget, syncAlertForm, renderAlerts, renderHistory, clearHistory, syncPermButton,
-  applyBackgroundHits, syncBackgroundCheck, cancelEdit, initNotifyPrefs } from './alerts.js';
+import { addAlert, prefillAlertTarget, syncAlertForm, renderAlerts, cancelEdit } from './alerts.js';
+import { renderHistory, clearHistory, syncPermButton, applyBackgroundHits, syncBackgroundCheck, initNotifyPrefs } from './alert-hits.js';
 import { loadNews, renderNewsCurChips, buildNewsSelect, syncKeywordDelete, saveKeyword, deleteKeyword, markRead } from './news.js';
 import { writeHash, applyHash } from './hash.js';
 import { exportSettings, importSettings } from './settings.js';
@@ -124,7 +125,7 @@ initNotifyPrefs();
 $('alert-banner-close').onclick = () => { $('alert-banner').hidden = true; $('alert-banner-list').innerHTML = ''; };
 $('alert-perm').onclick = async () => { try { await Notification.requestPermission(); } catch {} syncPermButton(); syncBackgroundCheck(); };
 // 開いたままのタブに戻ったときも、その間に SW が発動させた分を取り込む
-document.addEventListener('visibilitychange', () => { if (!document.hidden) applyBackgroundHits(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) applyBackgroundHits(renderAlerts); });
 syncPermButton();
 renderAlerts();
 
@@ -172,6 +173,6 @@ syncUI();
 loadChart();
 loadNews();
 // SW の発動記録を先に取り込んでから判定する（同じアラートを画面でもう一度知らせないように）
-await applyBackgroundHits();
+await applyBackgroundHits(renderAlerts);
 loadRates();
 syncBackgroundCheck();
